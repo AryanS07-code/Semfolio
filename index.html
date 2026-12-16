@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Semfolio — Semester Resource Hub</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- LOGIN / ACCESS GATE OVERLAY -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <h1>Sem<span>folio</span></h1>
+        <p>Student Access Portal — Notes, PYQs & Lab Hub</p>
+      </div>
+
+      <div class="auth-tabs">
+        <button id="loginTabBtn" class="auth-tab active">Student Login</button>
+        <button id="registerTabBtn" class="auth-tab">New Registration</button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="auth-form">
+        <label>College Email or Enrollment ID</label>
+        <input type="text" id="loginUserId" placeholder="e.g., aryan@college.edu or 0905CD251001" required />
+
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="Enter your password" required />
+
+        <p id="loginError" class="error-msg hidden"></p>
+        <button type="submit" class="btn-primary full-width">Sign In to Semfolio</button>
+
+        <p class="demo-hint">
+          Demo Account: <strong>student@semfolio.in</strong> / <strong>1234</strong>
+        </p>
+      </form>
+
+      <!-- Register Form -->
+      <form id="registerForm" class="auth-form hidden">
+        <label>Full Name</label>
+        <input type="text" id="regName" placeholder="e.g., Aryan Shrivastava" required />
+
+        <label>College Email or Enrollment ID</label>
+        <input type="text" id="regUserId" placeholder="e.g., 0905CD251001" required />
+
+        <label>Select Course / Branch</label>
+        <select id="regCourse" required>
+          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
+          <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
+          <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
+          <option value="BCA / MCA">BCA / MCA</option>
+        </select>
+
+        <label>Create Password</label>
+        <input type="password" id="regPassword" placeholder="Create a password" required />
+
+        <p id="regError" class="error-msg hidden"></p>
+        <button type="submit" class="btn-primary full-width">Register & Enter</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN APPLICATION -->
+  <div id="appShell" class="hidden">
+    <header class="navbar">
+      <div class="brand">
+        <h1>Sem<span>folio</span></h1>
+        <p>Centralized Notes, PYQs & Lab Hub</p>
+      </div>
+
+      <div class="nav-actions">
+        <span id="welcomeUser" class="user-pill">Hi, Student</span>
+        <button id="accessLogBtn" class="btn-secondary">Access Log (<span id="logCount">0</span>)</button>
+        <button id="openModalBtn" class="btn-primary">+ Add Resource</button>
+        <button id="logoutBtn" class="btn-danger">Logout</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Course Dropdown, Search & Saved Controls -->
+      <section class="controls">
+        <select id="courseSelect" class="course-dropdown" title="Filter by Course">
+          <option value="All Courses">All Courses</option>
+          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
+          <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
+          <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
+          <option value="BCA / MCA">BCA / MCA</option>
+        </select>
+
+        <input
+          type="text"
+          id="searchInput"
+          placeholder="Search by topic, unit, or subject..."
+        />
+
+        <button id="savedToggleBtn" class="btn-outline">
+          ★ Saved (<span id="savedCount">0</span>)
+        </button>
+      </section>
+
+      <!-- Subject Filter Pills -->
+      <section class="filters" id="subjectFilters">
+        <button class="filter-btn active" data-subject="All">All Subjects</button>
+        <button class="filter-btn" data-subject="DSA">DSA</button>
+        <button class="filter-btn" data-subject="DBMS">DBMS</button>
+        <button class="filter-btn" data-subject="OS">Operating Systems</button>
+        <button class="filter-btn" data-subject="Probability">Probability & Stats</button>
+        <button class="filter-btn" data-subject="Mechanics">Engg. Mechanics</button>
+      </section>
+
+      <!-- Resource Grid -->
+      <section class="grid" id="resourceGrid"></section>
+    </main>
+  </div>
+
+  <!-- Add Resource Modal -->
+  <div id="resourceModal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Add Study Resource</h2>
+        <button id="closeModalBtn" class="close-btn">&times;</button>
+      </div>
+      <form id="resourceForm" class="modal-form">
+        <label>Title / Topic</label>
+        <input type="text" id="resTitle" placeholder="e.g., Unit 2: Linked Lists Notes" required />
+
+        <label>Course / Branch</label>
+        <select id="resCourse" required>
+          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
+          <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
+          <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
+          <option value="BCA / MCA">BCA / MCA</option>
+        </select>
+
+        <label>Subject</label>
+        <select id="resSubject" required>
+          <option value="DSA">DSA</option>
+          <option value="DBMS">DBMS</option>
+          <option value="OS">Operating Systems</option>
+          <option value="Probability">Probability & Stats</option>
+          <option value="Mechanics">Engg. Mechanics</option>
+        </select>
+
+        <label>Resource Type</label>
+        <select id="resType" required>
+          <option value="Notes">Notes</option>
+          <option value="PYQ">PYQ</option>
+          <option value="Lab">Lab Manual</option>
+        </select>
+
+        <label>Drive / PDF Link</label>
+        <input type="url" id="resLink" placeholder="https://drive.google.com/..." required />
+
+        <button type="submit" class="btn-primary full-width">Save Resource</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- User Access Log Modal -->
+  <div id="accessModal" class="modal hidden">
+    <div class="modal-content wide-modal">
+      <div class="modal-header">
+        <h2>Registered Users & Access History</h2>
+        <button id="closeAccessModalBtn" class="close-btn">&times;</button>
+      </div>
+      <p class="modal-sub">Tracks students who signed into Semfolio on this browser.</p>
+      <div class="table-wrap">
+        <table class="access-table">
+          <thead>
+            <tr>
+              <th>Student Name</th>
+              <th>ID / Email</th>
+              <th>Course</th>
+              <th>Last Login</th>
+            </tr>
+          </thead>
+          <tbody id="accessTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
