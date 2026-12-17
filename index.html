@@ -3,154 +3,494 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Semfolio — Semester Resource Hub</title>
+  <title>Semfolio — Semester Resource Hub for Students</title>
+  <meta
+    name="description"
+    content="Centralized student portal for semester-wise notes, previous year question papers (PYQs), and lab manuals across engineering and CS branches."
+  />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f172a'/%3E%3Cpath d='M18 20h18a8 8 0 0 1 0 16H26a8 8 0 0 0 0 16h20' fill='none' stroke='%2338bdf8' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <!-- LOGIN / ACCESS GATE OVERLAY -->
-  <div id="authGate" class="auth-gate">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <h1>Sem<span>folio</span></h1>
-        <p>Student Access Portal — Notes, PYQs & Lab Hub</p>
+  <!-- TOP NAVIGATION BAR -->
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a href="#top" class="brand" aria-label="Semfolio Home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-text">
+          <span class="brand-name">Sem<span>folio</span></span>
+          <span class="brand-tag">Academic Resource Hub</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" id="mainNav" aria-label="Primary navigation">
+        <a href="#courses" class="nav-link">Courses</a>
+        <a href="#resources" class="nav-link">Library</a>
+        <a href="#features" class="nav-link">Features</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <!-- Shown when logged out -->
+        <div id="guestActions" class="auth-action-group">
+          <button id="openLoginBtn" class="btn-ghost" type="button">Sign In</button>
+          <button id="openRegisterBtn" class="btn-primary" type="button">Student Register</button>
+        </div>
+
+        <!-- Shown when logged in -->
+        <div id="userActions" class="auth-action-group hidden">
+          <span id="welcomeUser" class="user-pill">Hi, Student</span>
+          <button id="openModalBtn" class="btn-primary" type="button">+ Add Resource</button>
+          <button id="logoutBtn" class="btn-danger-soft" type="button">Logout</button>
+        </div>
+
+        <button
+          id="mobileMenuBtn"
+          class="mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation menu"
+          aria-expanded="false"
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Drawer -->
+    <div id="mobileDrawer" class="mobile-drawer hidden">
+      <a href="#courses" class="mobile-nav-link">Courses</a>
+      <a href="#resources" class="mobile-nav-link">Resource Library</a>
+      <a href="#features" class="mobile-nav-link">Features</a>
+      <a href="#faq" class="mobile-nav-link">FAQ</a>
+      <div class="mobile-drawer-divider"></div>
+      <div id="mobileGuestActions" class="mobile-actions">
+        <button id="mobileLoginBtn" class="btn-outline full-width" type="button">Sign In</button>
+        <button id="mobileRegisterBtn" class="btn-primary full-width" type="button">Student Register</button>
+      </div>
+      <div id="mobileUserActions" class="mobile-actions hidden">
+        <span id="mobileWelcomeUser" class="user-pill">Hi, Student</span>
+        <button id="mobileAddResourceBtn" class="btn-primary full-width" type="button">+ Add Resource</button>
+        <button id="mobileLogoutBtn" class="btn-danger-soft full-width" type="button">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO SECTION -->
+    <section class="hero">
+      <div class="hero-bg-grid" aria-hidden="true"></div>
+      <div class="section-container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow-pill">
+            <span class="dot"></span>
+            Built for Semester Prep • Notes, PYQs &amp; Lab Manuals
+          </div>
+          <h1>
+            Your Entire Semester,
+            <span>Organized in One Place.</span>
+          </h1>
+          <p class="hero-lead">
+            Stop digging through scattered WhatsApp groups and broken Drive links. Browse
+            curated unit-wise notes, previous year question papers, and lab manuals tailored
+            to your degree track.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#resources" class="btn-primary btn-lg">Browse Library ↓</a>
+            <button id="heroPortalBtn" class="btn-outline btn-lg" type="button">
+              + Share a Resource
+            </button>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-item">
+              <strong id="statTotalResources">6</strong>
+              <span>Study Resources</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <strong>4</strong>
+              <span>Degree Tracks</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <strong>5</strong>
+              <span>Core Subjects</span>
+            </div>
+            <div class="stat-divider"></div>
+            <div class="stat-item">
+              <strong id="statRegisteredUsers">1</strong>
+              <span>Active Students</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COURSES / BRANCH SHOWCASE -->
+    <section id="courses" class="section-band">
+      <div class="section-container">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">Academic Tracks</span>
+            <h2>Explore by Course &amp; Branch</h2>
+          </div>
+          <p class="section-desc">
+            Select a stream below to filter the resource library instantly for your syllabus.
+          </p>
+        </div>
+
+        <div class="course-cards" id="courseCards">
+          <button class="course-tile" type="button" data-course="B.Tech CS &amp; Data Science">
+            <div class="tile-icon tile-blue">DS</div>
+            <h3>B.Tech CS &amp; Data Science</h3>
+            <p>DSA, Probability &amp; Statistics, Python, ML foundations &amp; PYQs.</p>
+            <span class="tile-cta">Filter resources →</span>
+          </button>
+
+          <button class="course-tile" type="button" data-course="B.Tech CSE / IT">
+            <div class="tile-icon tile-indigo">CS</div>
+            <h3>B.Tech CSE / IT</h3>
+            <p>Operating Systems, DBMS, Algorithms, and end-semester papers.</p>
+            <span class="tile-cta">Filter resources →</span>
+          </button>
+
+          <button class="course-tile" type="button" data-course="B.Tech Mechanical / Civil">
+            <div class="tile-icon tile-amber">ME</div>
+            <h3>B.Tech Mechanical / Civil</h3>
+            <p>Engineering Mechanics, Statics, Friction, Trusses &amp; formula sheets.</p>
+            <span class="tile-cta">Filter resources →</span>
+          </button>
+
+          <button class="course-tile" type="button" data-course="BCA / MCA">
+            <div class="tile-icon tile-green">CA</div>
+            <h3>BCA / MCA</h3>
+            <p>SQL lab manuals, normalization guides, and core computing notes.</p>
+            <span class="tile-cta">Filter resources →</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RESOURCE LIBRARY SECTION (CORE APP) -->
+    <section id="resources" class="section-band section-library">
+      <div class="section-container">
+        <div class="library-header">
+          <div>
+            <span class="section-kicker">Resource Directory</span>
+            <h2>Study Materials &amp; PYQ Library</h2>
+            <p class="section-desc">
+              Search by topic, switch branches, filter by subject or format, and star materials to save them.
+            </p>
+          </div>
+          <button id="libraryAddBtn" class="btn-primary" type="button">
+            + Contribute Resource
+          </button>
+        </div>
+
+        <!-- Controls Toolbar -->
+        <div class="library-toolbar">
+          <div class="controls">
+            <select id="courseSelect" class="course-dropdown" title="Filter by Course" aria-label="Filter by Course">
+              <option value="All Courses">All Courses</option>
+              <option value="B.Tech CS &amp; Data Science">B.Tech CS &amp; Data Science</option>
+              <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
+              <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
+              <option value="BCA / MCA">BCA / MCA</option>
+            </select>
+
+            <div class="search-wrap">
+              <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="Search by topic, unit, subject, or resource type..."
+                aria-label="Search study resources"
+              />
+            </div>
+
+            <button id="savedToggleBtn" class="btn-outline" type="button">
+              ★ Saved (<span id="savedCount">0</span>)
+            </button>
+          </div>
+
+          <div class="filter-rows">
+            <!-- Subject Filter Pills -->
+            <div class="filters" id="subjectFilters" role="group" aria-label="Subject filters">
+              <button class="filter-btn active" data-subject="All" type="button">All Subjects</button>
+              <button class="filter-btn" data-subject="DSA" type="button">DSA</button>
+              <button class="filter-btn" data-subject="DBMS" type="button">DBMS</button>
+              <button class="filter-btn" data-subject="OS" type="button">Operating Systems</button>
+              <button class="filter-btn" data-subject="Probability" type="button">Probability &amp; Stats</button>
+              <button class="filter-btn" data-subject="Mechanics" type="button">Engg. Mechanics</button>
+            </div>
+
+            <!-- Type Filter Pills -->
+            <div class="type-filters" id="typeFilters" role="group" aria-label="Resource type filters">
+              <button class="type-btn active" data-type="All" type="button">All Types</button>
+              <button class="type-btn" data-type="Notes" type="button">Notes</button>
+              <button class="type-btn" data-type="PYQ" type="button">PYQs</button>
+              <button class="type-btn" data-type="Lab" type="button">Lab Manuals</button>
+            </div>
+          </div>
+
+          <div class="results-meta">
+            <span id="resultsCount">Showing 6 resources</span>
+            <button id="resetFiltersBtn" class="reset-link hidden" type="button">Reset all filters</button>
+          </div>
+        </div>
+
+        <!-- Resource Grid -->
+        <div class="grid" id="resourceGrid"></div>
+      </div>
+    </section>
+
+    <!-- FEATURES / HOW IT WORKS -->
+    <section id="features" class="section-band">
+      <div class="section-container">
+        <div class="section-head center-head">
+          <span class="section-kicker">Why Semfolio</span>
+          <h2>Built Around Real Exam Weeks</h2>
+          <p class="section-desc">
+            Every detail is designed to cut down study prep friction and keep semester resources structured.
+          </p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon">01</div>
+            <h3>Unit-Wise Organization</h3>
+            <p>
+              Filter directly by degree branch, subject, and format—whether you need quick formula sheets or full unit notes.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">02</div>
+            <h3>Instant Exam Bookmarks</h3>
+            <p>
+              Star high-priority PYQs and lab manuals during the week and view your curated revision list in one click.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">03</div>
+            <h3>Student-Powered Contributions</h3>
+            <p>
+              Register with your college email or enrollment ID to upload clean Drive/PDF links and help your batchmates.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ & CTA SECTION -->
+    <section id="faq" class="section-band section-subtle">
+      <div class="section-container faq-layout">
+        <div class="faq-intro">
+          <span class="section-kicker">Questions &amp; Answers</span>
+          <h2>Frequently Asked Questions</h2>
+          <p class="section-desc">
+            Everything you need to know about browsing, saving, and contributing study materials on Semfolio.
+          </p>
+
+          <div class="cta-banner">
+            <h3>Have clean notes or solved PYQs?</h3>
+            <p>Sign in with the demo student account or register your enrollment ID to publish links.</p>
+            <button id="ctaAuthBtn" class="btn-primary" type="button">Open Student Portal</button>
+          </div>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Do I need an account just to browse or bookmark notes?</summary>
+            <p>
+              No—you can search, filter by course or subject, bookmark resources, and open links immediately. Signing in lets you publish new resource links.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>How can I test the student portal quickly?</summary>
+            <p>
+              Click <strong>Sign In</strong> in the header and use the demo credentials (<code>student@semfolio.in</code> / <code>1234</code>), or click the one-tap demo fill button inside the login dialog.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Where are added resources and bookmarks stored?</summary>
+            <p>
+              Your bookmarks, registered student entries, and uploaded resource links are persisted locally in your browser via <code>localStorage</code> so your study workspace stays ready across reloads.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Which branches and subjects are supported?</summary>
+            <p>
+              Semfolio includes B.Tech CS &amp; Data Science, B.Tech CSE / IT, B.Tech Mechanical / Civil, and BCA / MCA covering DSA, DBMS, Operating Systems, Probability &amp; Stats, and Engineering Mechanics.
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="section-container footer-grid">
+      <div class="footer-brand">
+        <a href="#top" class="brand footer-logo">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <span class="brand-text">
+            <span class="brand-name">Sem<span>folio</span></span>
+          </span>
+        </a>
+        <p>
+          Centralized semester resource hub for college students—notes, solved previous year papers, and lab manuals in one structured place.
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Navigation</h4>
+        <a href="#top">Home</a>
+        <a href="#courses">Courses</a>
+        <a href="#resources">Resource Library</a>
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Subjects</h4>
+        <a href="#resources" data-footer-subject="DSA">Data Structures (DSA)</a>
+        <a href="#resources" data-footer-subject="DBMS">Database Systems (DBMS)</a>
+        <a href="#resources" data-footer-subject="OS">Operating Systems</a>
+        <a href="#resources" data-footer-subject="Probability">Probability &amp; Stats</a>
+        <a href="#resources" data-footer-subject="Mechanics">Engg. Mechanics</a>
+      </div>
+
+      <div class="footer-col">
+        <h4>Student Portal</h4>
+        <button id="footerLoginBtn" class="footer-link-btn" type="button">Student Sign In</button>
+        <button id="footerRegisterBtn" class="footer-link-btn" type="button">New Registration</button>
+        <button id="footerAddBtn" class="footer-link-btn" type="button">Contribute Resource</button>
+      </div>
+    </div>
+
+    <div class="section-container footer-bottom">
+      <span>© <span id="footerYear">2026</span> Semfolio. Built for students.</span>
+      <span>Demo Login: <code>student@semfolio.in</code> / <code>1234</code></span>
+    </div>
+  </footer>
+
+  <!-- AUTH MODAL (Sign In & Register) -->
+  <div id="authModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-content auth-modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="authModalTitle">Student Portal Access</h2>
+          <p class="modal-sub-inline">Sign in or register to contribute study resources.</p>
+        </div>
+        <button id="closeAuthModalBtn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
       </div>
 
       <div class="auth-tabs">
-        <button id="loginTabBtn" class="auth-tab active">Student Login</button>
-        <button id="registerTabBtn" class="auth-tab">New Registration</button>
+        <button id="loginTabBtn" class="auth-tab active" type="button">Student Login</button>
+        <button id="registerTabBtn" class="auth-tab" type="button">New Registration</button>
       </div>
 
       <!-- Login Form -->
       <form id="loginForm" class="auth-form">
-        <label>College Email or Enrollment ID</label>
+        <label for="loginUserId">College Email or Enrollment ID</label>
         <input type="text" id="loginUserId" placeholder="e.g., aryan@college.edu or 0905CD251001" required />
 
-        <label>Password</label>
+        <label for="loginPassword">Password</label>
         <input type="password" id="loginPassword" placeholder="Enter your password" required />
 
         <p id="loginError" class="error-msg hidden"></p>
         <button type="submit" class="btn-primary full-width">Sign In to Semfolio</button>
 
-        <p class="demo-hint">
-          Demo Account: <strong>student@semfolio.in</strong> / <strong>1234</strong>
-        </p>
+        <div class="demo-hint">
+          <span>Demo: <strong>student@semfolio.in</strong> / <strong>1234</strong></span>
+          <button id="fillDemoBtn" class="demo-fill-btn" type="button">Use Demo</button>
+        </div>
       </form>
 
       <!-- Register Form -->
       <form id="registerForm" class="auth-form hidden">
-        <label>Full Name</label>
+        <label for="regName">Full Name</label>
         <input type="text" id="regName" placeholder="e.g., Aryan Shrivastava" required />
 
-        <label>College Email or Enrollment ID</label>
+        <label for="regUserId">College Email or Enrollment ID</label>
         <input type="text" id="regUserId" placeholder="e.g., 0905CD251001" required />
 
-        <label>Select Course / Branch</label>
+        <label for="regCourse">Select Course / Branch</label>
         <select id="regCourse" required>
-          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
+          <option value="B.Tech CS &amp; Data Science">B.Tech CS &amp; Data Science</option>
           <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
           <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
           <option value="BCA / MCA">BCA / MCA</option>
         </select>
 
-        <label>Create Password</label>
+        <label for="regPassword">Create Password</label>
         <input type="password" id="regPassword" placeholder="Create a password" required />
 
         <p id="regError" class="error-msg hidden"></p>
-        <button type="submit" class="btn-primary full-width">Register & Enter</button>
+        <button type="submit" class="btn-primary full-width">Register &amp; Enter</button>
       </form>
     </div>
   </div>
 
-  <!-- MAIN APPLICATION -->
-  <div id="appShell" class="hidden">
-    <header class="navbar">
-      <div class="brand">
-        <h1>Sem<span>folio</span></h1>
-        <p>Centralized Notes, PYQs & Lab Hub</p>
-      </div>
-
-      <div class="nav-actions">
-        <span id="welcomeUser" class="user-pill">Hi, Student</span>
-        <button id="accessLogBtn" class="btn-secondary">Access Log (<span id="logCount">0</span>)</button>
-        <button id="openModalBtn" class="btn-primary">+ Add Resource</button>
-        <button id="logoutBtn" class="btn-danger">Logout</button>
-      </div>
-    </header>
-
-    <main class="container">
-      <!-- Course Dropdown, Search & Saved Controls -->
-      <section class="controls">
-        <select id="courseSelect" class="course-dropdown" title="Filter by Course">
-          <option value="All Courses">All Courses</option>
-          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
-          <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
-          <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
-          <option value="BCA / MCA">BCA / MCA</option>
-        </select>
-
-        <input
-          type="text"
-          id="searchInput"
-          placeholder="Search by topic, unit, or subject..."
-        />
-
-        <button id="savedToggleBtn" class="btn-outline">
-          ★ Saved (<span id="savedCount">0</span>)
-        </button>
-      </section>
-
-      <!-- Subject Filter Pills -->
-      <section class="filters" id="subjectFilters">
-        <button class="filter-btn active" data-subject="All">All Subjects</button>
-        <button class="filter-btn" data-subject="DSA">DSA</button>
-        <button class="filter-btn" data-subject="DBMS">DBMS</button>
-        <button class="filter-btn" data-subject="OS">Operating Systems</button>
-        <button class="filter-btn" data-subject="Probability">Probability & Stats</button>
-        <button class="filter-btn" data-subject="Mechanics">Engg. Mechanics</button>
-      </section>
-
-      <!-- Resource Grid -->
-      <section class="grid" id="resourceGrid"></section>
-    </main>
-  </div>
-
   <!-- Add Resource Modal -->
-  <div id="resourceModal" class="modal hidden">
+  <div id="resourceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resourceModalTitle">
     <div class="modal-content">
       <div class="modal-header">
-        <h2>Add Study Resource</h2>
-        <button id="closeModalBtn" class="close-btn">&times;</button>
+        <h2 id="resourceModalTitle">Add Study Resource</h2>
+        <button id="closeModalBtn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
       </div>
       <form id="resourceForm" class="modal-form">
-        <label>Title / Topic</label>
+        <label for="resTitle">Title / Topic</label>
         <input type="text" id="resTitle" placeholder="e.g., Unit 2: Linked Lists Notes" required />
 
-        <label>Course / Branch</label>
+        <label for="resCourse">Course / Branch</label>
         <select id="resCourse" required>
-          <option value="B.Tech CS & Data Science">B.Tech CS & Data Science</option>
+          <option value="B.Tech CS &amp; Data Science">B.Tech CS &amp; Data Science</option>
           <option value="B.Tech CSE / IT">B.Tech CSE / IT</option>
           <option value="B.Tech Mechanical / Civil">B.Tech Mechanical / Civil</option>
           <option value="BCA / MCA">BCA / MCA</option>
         </select>
 
-        <label>Subject</label>
+        <label for="resSubject">Subject</label>
         <select id="resSubject" required>
           <option value="DSA">DSA</option>
           <option value="DBMS">DBMS</option>
           <option value="OS">Operating Systems</option>
-          <option value="Probability">Probability & Stats</option>
+          <option value="Probability">Probability &amp; Stats</option>
           <option value="Mechanics">Engg. Mechanics</option>
         </select>
 
-        <label>Resource Type</label>
+        <label for="resType">Resource Type</label>
         <select id="resType" required>
           <option value="Notes">Notes</option>
           <option value="PYQ">PYQ</option>
           <option value="Lab">Lab Manual</option>
         </select>
 
-        <label>Drive / PDF Link</label>
+        <label for="resLink">Drive / PDF Link</label>
         <input type="url" id="resLink" placeholder="https://drive.google.com/..." required />
 
         <button type="submit" class="btn-primary full-width">Save Resource</button>
@@ -158,29 +498,8 @@
     </div>
   </div>
 
-  <!-- User Access Log Modal -->
-  <div id="accessModal" class="modal hidden">
-    <div class="modal-content wide-modal">
-      <div class="modal-header">
-        <h2>Registered Users & Access History</h2>
-        <button id="closeAccessModalBtn" class="close-btn">&times;</button>
-      </div>
-      <p class="modal-sub">Tracks students who signed into Semfolio on this browser.</p>
-      <div class="table-wrap">
-        <table class="access-table">
-          <thead>
-            <tr>
-              <th>Student Name</th>
-              <th>ID / Email</th>
-              <th>Course</th>
-              <th>Last Login</th>
-            </tr>
-          </thead>
-          <tbody id="accessTableBody"></tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="script.js"></script>
 </body>

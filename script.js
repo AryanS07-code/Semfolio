@@ -66,12 +66,24 @@ let currentUser = JSON.parse(localStorage.getItem("semfolio_current_user")) || n
 let resources = JSON.parse(localStorage.getItem("semfolio_resources")) || defaultResources;
 let savedIds = JSON.parse(localStorage.getItem("semfolio_saved")) || [];
 let activeSubject = "All";
+let activeType = "All";
 let activeCourse = "All Courses";
 let showSavedOnly = false;
+let pendingOpenResourceModal = false;
+let toastTimer = null;
 
 // --- DOM ELEMENTS ---
-const authGate = document.getElementById("authGate");
-const appShell = document.getElementById("appShell");
+const guestActions = document.getElementById("guestActions");
+const userActions = document.getElementById("userActions");
+const welcomeUser = document.getElementById("welcomeUser");
+
+const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+const mobileDrawer = document.getElementById("mobileDrawer");
+const mobileGuestActions = document.getElementById("mobileGuestActions");
+const mobileUserActions = document.getElementById("mobileUserActions");
+const mobileWelcomeUser = document.getElementById("mobileWelcomeUser");
+
+const authModal = document.getElementById("authModal");
 const loginTabBtn = document.getElementById("loginTabBtn");
 const registerTabBtn = document.getElementById("registerTabBtn");
 const loginForm = document.getElementById("loginForm");
@@ -79,30 +91,120 @@ const registerForm = document.getElementById("registerForm");
 const loginError = document.getElementById("loginError");
 const regError = document.getElementById("regError");
 
-const welcomeUser = document.getElementById("welcomeUser");
-const logCount = document.getElementById("logCount");
+const resourceModal = document.getElementById("resourceModal");
+
 const courseSelect = document.getElementById("courseSelect");
 const searchInput = document.getElementById("searchInput");
 const savedToggleBtn = document.getElementById("savedToggleBtn");
 const savedCountEl = document.getElementById("savedCount");
 const filterBtns = document.querySelectorAll(".filter-btn");
+const typeBtns = document.querySelectorAll(".type-btn");
+const courseTiles = document.querySelectorAll(".course-tile");
+const resultsCountEl = document.getElementById("resultsCount");
+const resetFiltersBtn = document.getElementById("resetFiltersBtn");
 const grid = document.getElementById("resourceGrid");
 
-// --- AUTH TABS ---
-loginTabBtn.addEventListener("click", () => {
-  loginTabBtn.classList.add("active");
-  registerTabBtn.classList.remove("active");
-  loginForm.classList.remove("hidden");
-  registerForm.classList.add("hidden");
+const statTotalResources = document.getElementById("statTotalResources");
+const statRegisteredUsers = document.getElementById("statRegisteredUsers");
+const toastEl = document.getElementById("toast");
+
+// --- HELPERS ---
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+  } catch (_) {
+    // Fall through to safe anchor
+  }
+  return "#resources";
+}
+
+function showToast(message) {
+  toastEl.textContent = message;
+  toastEl.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.add("hidden");
+  }, 2800);
+}
+
+function switchAuthTab(tab) {
+  const isLogin = tab === "login";
+  loginTabBtn.classList.toggle("active", isLogin);
+  registerTabBtn.classList.toggle("active", !isLogin);
+  loginForm.classList.toggle("hidden", !isLogin);
+  registerForm.classList.toggle("hidden", isLogin);
   loginError.classList.add("hidden");
+  regError.classList.add("hidden");
+}
+
+function openAuthModal(tab = "login") {
+  switchAuthTab(tab);
+  authModal.classList.remove("hidden");
+}
+
+function openResourceWorkflow() {
+  if (!currentUser) {
+    pendingOpenResourceModal = true;
+    openAuthModal("login");
+    showToast("Sign in first to add a new resource.");
+    return;
+  }
+  resourceModal.classList.remove("hidden");
+}
+
+function closeMobileDrawer() {
+  mobileDrawer.classList.add("hidden");
+  mobileMenuBtn.setAttribute("aria-expanded", "false");
+}
+
+// --- HEADER & MOBILE MENU ---
+mobileMenuBtn.addEventListener("click", () => {
+  const isHidden = mobileDrawer.classList.toggle("hidden");
+  mobileMenuBtn.setAttribute("aria-expanded", String(!isHidden));
 });
 
-registerTabBtn.addEventListener("click", () => {
-  registerTabBtn.classList.add("active");
-  loginTabBtn.classList.remove("active");
-  registerForm.classList.remove("hidden");
-  loginForm.classList.add("hidden");
-  regError.classList.add("hidden");
+document.querySelectorAll(".mobile-nav-link").forEach((link) => {
+  link.addEventListener("click", closeMobileDrawer);
+});
+
+// --- AUTH MODAL & TRIGGERS ---
+loginTabBtn.addEventListener("click", () => switchAuthTab("login"));
+registerTabBtn.addEventListener("click", () => switchAuthTab("register"));
+
+document.getElementById("openLoginBtn").addEventListener("click", () => openAuthModal("login"));
+document.getElementById("openRegisterBtn").addEventListener("click", () => openAuthModal("register"));
+document.getElementById("mobileLoginBtn").addEventListener("click", () => {
+  closeMobileDrawer();
+  openAuthModal("login");
+});
+document.getElementById("mobileRegisterBtn").addEventListener("click", () => {
+  closeMobileDrawer();
+  openAuthModal("register");
+});
+document.getElementById("footerLoginBtn").addEventListener("click", () => openAuthModal("login"));
+document.getElementById("footerRegisterBtn").addEventListener("click", () => openAuthModal("register"));
+document.getElementById("ctaAuthBtn").addEventListener("click", () => openAuthModal("login"));
+document.getElementById("closeAuthModalBtn").addEventListener("click", () => {
+  pendingOpenResourceModal = false;
+  authModal.classList.add("hidden");
+});
+
+document.getElementById("fillDemoBtn").addEventListener("click", () => {
+  document.getElementById("loginUserId").value = "student@semfolio.in";
+  document.getElementById("loginPassword").value = "1234";
+  loginError.classList.add("hidden");
 });
 
 // --- LOGIN HANDLER ---
@@ -127,7 +229,14 @@ loginForm.addEventListener("submit", (e) => {
   currentUser = users[userIndex];
   localStorage.setItem("semfolio_current_user", JSON.stringify(currentUser));
   e.target.reset();
-  initApp();
+  authModal.classList.add("hidden");
+  syncAuthUI();
+  showToast(`Welcome back, ${currentUser.name}!`);
+
+  if (pendingOpenResourceModal) {
+    pendingOpenResourceModal = false;
+    resourceModal.classList.remove("hidden");
+  }
 });
 
 // --- REGISTER HANDLER ---
@@ -159,29 +268,77 @@ registerForm.addEventListener("submit", (e) => {
   currentUser = newUser;
   localStorage.setItem("semfolio_current_user", JSON.stringify(currentUser));
   e.target.reset();
-  initApp();
+  authModal.classList.add("hidden");
+  syncAuthUI();
+  showToast(`Account created! Welcome, ${currentUser.name}.`);
+
+  if (pendingOpenResourceModal) {
+    pendingOpenResourceModal = false;
+    resourceModal.classList.remove("hidden");
+  }
 });
 
 // --- LOGOUT ---
-document.getElementById("logoutBtn").addEventListener("click", () => {
+function handleLogout() {
   currentUser = null;
   localStorage.removeItem("semfolio_current_user");
-  appShell.classList.add("hidden");
-  authGate.classList.remove("hidden");
-});
+  closeMobileDrawer();
+  syncAuthUI();
+  showToast("Signed out of student portal.");
+}
 
-// --- INITIALIZE APP ---
-function initApp() {
-  if (!currentUser) {
-    authGate.classList.remove("hidden");
-    appShell.classList.add("hidden");
-    return;
+document.getElementById("logoutBtn").addEventListener("click", handleLogout);
+document.getElementById("mobileLogoutBtn").addEventListener("click", handleLogout);
+
+// --- SYNC AUTH UI & STATS ---
+function syncAuthUI() {
+  const isLoggedIn = Boolean(currentUser);
+
+  guestActions.classList.toggle("hidden", isLoggedIn);
+  userActions.classList.toggle("hidden", !isLoggedIn);
+  mobileGuestActions.classList.toggle("hidden", isLoggedIn);
+  mobileUserActions.classList.toggle("hidden", !isLoggedIn);
+
+  if (isLoggedIn) {
+    const label = `${currentUser.name} (${currentUser.course})`;
+    welcomeUser.textContent = label;
+    mobileWelcomeUser.textContent = label;
   }
 
-  authGate.classList.add("hidden");
-  appShell.classList.remove("hidden");
-  welcomeUser.textContent = `${currentUser.name} (${currentUser.course})`;
-  logCount.textContent = users.length;
+  statRegisteredUsers.textContent = users.length;
+  statTotalResources.textContent = resources.length;
+}
+
+// --- FILTER HELPERS ---
+function syncCourseSelectionUI() {
+  courseSelect.value = activeCourse;
+  courseTiles.forEach((tile) => {
+    tile.classList.toggle("selected", tile.dataset.course === activeCourse);
+  });
+}
+
+function syncSubjectUI() {
+  filterBtns.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.subject === activeSubject);
+  });
+}
+
+function syncTypeUI() {
+  typeBtns.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.type === activeType);
+  });
+}
+
+function resetAllFilters() {
+  activeCourse = "All Courses";
+  activeSubject = "All";
+  activeType = "All";
+  showSavedOnly = false;
+  searchInput.value = "";
+  savedToggleBtn.classList.remove("active");
+  syncCourseSelectionUI();
+  syncSubjectUI();
+  syncTypeUI();
   renderResources();
 }
 
@@ -189,43 +346,82 @@ function initApp() {
 function renderResources() {
   const query = searchInput.value.toLowerCase().trim();
   savedCountEl.textContent = savedIds.length;
+  statTotalResources.textContent = resources.length;
+
+  const hasActiveFilters =
+    activeCourse !== "All Courses" ||
+    activeSubject !== "All" ||
+    activeType !== "All" ||
+    showSavedOnly ||
+    query.length > 0;
+
+  resetFiltersBtn.classList.toggle("hidden", !hasActiveFilters);
 
   const filtered = resources.filter((item) => {
     const matchesCourse = activeCourse === "All Courses" || item.course === activeCourse;
     const matchesSubject = activeSubject === "All" || item.subject === activeSubject;
+    const matchesType = activeType === "All" || item.type === activeType;
     const matchesSaved = !showSavedOnly || savedIds.includes(item.id);
     const matchesQuery =
       item.title.toLowerCase().includes(query) ||
       item.subject.toLowerCase().includes(query) ||
       item.course.toLowerCase().includes(query) ||
       item.type.toLowerCase().includes(query);
-    return matchesCourse && matchesSubject && matchesSaved && matchesQuery;
+    return matchesCourse && matchesSubject && matchesType && matchesSaved && matchesQuery;
   });
 
+  resultsCountEl.textContent = `Showing ${filtered.length} of ${resources.length} resources`;
+
   if (filtered.length === 0) {
-    grid.innerHTML = `<p style="color:#64748b;">No matching resources found for this filter.</p>`;
+    grid.innerHTML = `
+      <div class="empty-state">
+        <h3>No matching resources found</h3>
+        <p>Try clearing a subject or branch filter, or add a new resource link.</p>
+        <button class="btn-outline" type="button" onclick="resetAllFilters()">Reset Filters</button>
+      </div>
+    `;
     return;
   }
 
   grid.innerHTML = filtered
     .map((item) => {
       const isSaved = savedIds.includes(item.id);
+      const href = safeUrl(item.link);
+      const safeTypeClass = ["Notes", "PYQ", "Lab"].includes(item.type) ? item.type : "Notes";
       return `
         <article class="card">
           <div>
             <div class="card-top">
-              <span class="badge ${item.type}">${item.type}</span>
-              <button class="bookmark-btn ${isSaved ? "saved" : ""}" onclick="toggleSave(${item.id})" title="Bookmark">
+              <span class="badge ${safeTypeClass}">${escapeHtml(item.type)}</span>
+              <button
+                class="bookmark-btn ${isSaved ? "saved" : ""}"
+                type="button"
+                onclick="toggleSave(${Number(item.id)})"
+                title="${isSaved ? "Remove bookmark" : "Bookmark resource"}"
+                aria-label="${isSaved ? "Remove bookmark" : "Bookmark resource"}"
+              >
                 ${isSaved ? "★" : "☆"}
               </button>
             </div>
-            <h3>${item.title}</h3>
-            <p class="card-sub">Subject: ${item.subject}</p>
-            <p class="card-course">${item.course}</p>
+            <h3>${escapeHtml(item.title)}</h3>
+            <div class="card-meta-tags">
+              <span class="meta-chip">${escapeHtml(item.subject)}</span>
+              <span class="meta-chip course-chip">${escapeHtml(item.course)}</span>
+            </div>
           </div>
-          <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="card-link">
-            Open Resource ↗
-          </a>
+          <div class="card-actions">
+            <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="card-link">
+              Open Resource ↗
+            </a>
+            <button
+              class="copy-btn"
+              type="button"
+              onclick="copyResourceLink('${escapeHtml(href)}')"
+              title="Copy link"
+            >
+              Copy
+            </button>
+          </div>
         </article>
       `;
     })
@@ -233,26 +429,65 @@ function renderResources() {
 }
 
 function toggleSave(id) {
-  if (savedIds.includes(id)) {
+  const wasSaved = savedIds.includes(id);
+  if (wasSaved) {
     savedIds = savedIds.filter((savedId) => savedId !== id);
+    showToast("Removed from saved bookmarks.");
   } else {
     savedIds.push(id);
+    showToast("Resource bookmarked for exam prep.");
   }
   localStorage.setItem("semfolio_saved", JSON.stringify(savedIds));
   renderResources();
 }
 
-// --- FILTER LISTENERS ---
+function copyResourceLink(url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => {
+      showToast("Resource link copied to clipboard.");
+    });
+  } else {
+    showToast("Link ready: " + url);
+  }
+}
+
+// --- FILTER & NAVIGATION LISTENERS ---
 courseSelect.addEventListener("change", (e) => {
   activeCourse = e.target.value;
+  syncCourseSelectionUI();
   renderResources();
+});
+
+courseTiles.forEach((tile) => {
+  tile.addEventListener("click", () => {
+    const chosen = tile.dataset.course;
+    activeCourse = activeCourse === chosen ? "All Courses" : chosen;
+    syncCourseSelectionUI();
+    renderResources();
+    document.getElementById("resources").scrollIntoView({ behavior: "smooth" });
+  });
 });
 
 filterBtns.forEach((btn) => {
   btn.addEventListener("click", () => {
-    filterBtns.forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
     activeSubject = btn.dataset.subject;
+    syncSubjectUI();
+    renderResources();
+  });
+});
+
+typeBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeType = btn.dataset.type;
+    syncTypeUI();
+    renderResources();
+  });
+});
+
+document.querySelectorAll("[data-footer-subject]").forEach((link) => {
+  link.addEventListener("click", () => {
+    activeSubject = link.dataset.footerSubject;
+    syncSubjectUI();
     renderResources();
   });
 });
@@ -265,10 +500,21 @@ savedToggleBtn.addEventListener("click", () => {
   renderResources();
 });
 
+resetFiltersBtn.addEventListener("click", resetAllFilters);
+
 // --- ADD RESOURCE MODAL ---
-const modal = document.getElementById("resourceModal");
-document.getElementById("openModalBtn").onclick = () => modal.classList.remove("hidden");
-document.getElementById("closeModalBtn").onclick = () => modal.classList.add("hidden");
+document.getElementById("openModalBtn").addEventListener("click", openResourceWorkflow);
+document.getElementById("libraryAddBtn").addEventListener("click", openResourceWorkflow);
+document.getElementById("heroPortalBtn").addEventListener("click", openResourceWorkflow);
+document.getElementById("footerAddBtn").addEventListener("click", openResourceWorkflow);
+document.getElementById("mobileAddResourceBtn").addEventListener("click", () => {
+  closeMobileDrawer();
+  openResourceWorkflow();
+});
+
+document.getElementById("closeModalBtn").addEventListener("click", () => {
+  resourceModal.classList.add("hidden");
+});
 
 document.getElementById("resourceForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -283,31 +529,31 @@ document.getElementById("resourceForm").addEventListener("submit", (e) => {
   resources.unshift(newItem);
   localStorage.setItem("semfolio_resources", JSON.stringify(resources));
   e.target.reset();
-  modal.classList.add("hidden");
+  resourceModal.classList.add("hidden");
   renderResources();
+  showToast("Resource added to library!");
 });
 
-// --- ACCESS LOG MODAL ---
-const accessModal = document.getElementById("accessModal");
-const accessTableBody = document.getElementById("accessTableBody");
+// --- MODAL BACKDROP & ESCAPE CLOSE ---
+[authModal, resourceModal].forEach((modalEl) => {
+  modalEl.addEventListener("click", (e) => {
+    if (e.target === modalEl) {
+      modalEl.classList.add("hidden");
+      pendingOpenResourceModal = false;
+    }
+  });
+});
 
-document.getElementById("accessLogBtn").onclick = () => {
-  accessTableBody.innerHTML = users
-    .map(
-      (u) => `
-      <tr>
-        <td>${u.name}</td>
-        <td>${u.userId}</td>
-        <td>${u.course}</td>
-        <td>${u.lastLogin}</td>
-      </tr>
-    `
-    )
-    .join("");
-  accessModal.classList.remove("hidden");
-};
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    authModal.classList.add("hidden");
+    resourceModal.classList.add("hidden");
+    pendingOpenResourceModal = false;
+  }
+});
 
-document.getElementById("closeAccessModalBtn").onclick = () => accessModal.classList.add("hidden");
-
-// Start
-initApp();
+// --- INIT ---
+document.getElementById("footerYear").textContent = new Date().getFullYear();
+syncAuthUI();
+syncCourseSelectionUI();
+renderResources();
