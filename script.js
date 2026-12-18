@@ -104,6 +104,17 @@ if (localStorage.getItem("semfolio_seed_version") !== "2") {
   localStorage.setItem("semfolio_resources", JSON.stringify(resources));
   localStorage.setItem("semfolio_seed_version", "2");
 }
+// Links written in defaultResources (the code you push to GitHub) fill in any card whose link is still empty
+// in this browser, so a link added in the code shows up for every visitor.
+let linksSynced = false;
+defaultResources.forEach((def) => {
+  const stored = resources.find((r) => r.id === def.id);
+  if (stored && def.link && def.link.trim() && !(stored.link && stored.link.trim())) {
+    stored.link = def.link;
+    linksSynced = true;
+  }
+});
+if (linksSynced) localStorage.setItem("semfolio_resources", JSON.stringify(resources));
 let savedIds = JSON.parse(localStorage.getItem("semfolio_saved")) || [];
 let activeSubject = "All";
 let activeType = "All";
