@@ -117,7 +117,7 @@
 
           <div class="hero-stats">
             <div class="stat-item">
-              <strong id="statTotalResources">6</strong>
+              <strong id="statTotalResources">8</strong>
               <span>Study Resources</span>
             </div>
             <div class="stat-divider"></div>
@@ -235,6 +235,7 @@
             <div class="filters" id="subjectFilters" role="group" aria-label="Subject filters">
               <button class="filter-btn active" data-subject="All" type="button">All Subjects</button>
               <button class="filter-btn" data-subject="DSA" type="button">DSA</button>
+              <button class="filter-btn" data-subject="OOPM" type="button">OOP (OOPM)</button>
               <button class="filter-btn" data-subject="DBMS" type="button">DBMS</button>
               <button class="filter-btn" data-subject="OS" type="button">Operating Systems</button>
               <button class="filter-btn" data-subject="Probability" type="button">Probability &amp; Stats</button>
@@ -251,7 +252,7 @@
           </div>
 
           <div class="results-meta">
-            <span id="resultsCount">Showing 6 resources</span>
+            <span id="resultsCount">Showing 8 resources</span>
             <button id="resetFiltersBtn" class="reset-link hidden" type="button">Reset all filters</button>
           </div>
         </div>
@@ -377,6 +378,7 @@
       <div class="footer-col">
         <h4>Subjects</h4>
         <a href="#resources" data-footer-subject="DSA">Data Structures (DSA)</a>
+        <a href="#resources" data-footer-subject="OOPM">OOP (OOPM)</a>
         <a href="#resources" data-footer-subject="DBMS">Database Systems (DBMS)</a>
         <a href="#resources" data-footer-subject="OS">Operating Systems</a>
         <a href="#resources" data-footer-subject="Probability">Probability &amp; Stats</a>
@@ -393,7 +395,7 @@
 
     <div class="section-container footer-bottom">
       <span>© <span id="footerYear">2026</span> Semfolio. Built for students.</span>
-      <span>Demo Login: <code>student@semfolio.in</code> / <code>1234</code></span>
+      <span>Demo Login: <code>student@semfolio.in</code> / <code>1234</code> &middot; Admin: <code>admin@semfolio.in</code> / <code>admin123</code></span>
     </div>
   </footer>
 
@@ -428,6 +430,10 @@
           <span>Demo: <strong>student@semfolio.in</strong> / <strong>1234</strong></span>
           <button id="fillDemoBtn" class="demo-fill-btn" type="button">Use Demo</button>
         </div>
+        <div class="demo-hint">
+          <span>Admin: <strong>admin@semfolio.in</strong> / <strong>admin123</strong></span>
+          <button id="fillAdminBtn" class="demo-fill-btn" type="button">Use Admin</button>
+        </div>
       </form>
 
       <!-- Register Form -->
@@ -455,6 +461,22 @@
     </div>
   </div>
 
+  <!-- Admin: Add / Edit Resource Link Modal -->
+  <div id="linkModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="linkModalTitle">Add Resource Link</h2>
+        <button id="closeLinkModalBtn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <form id="linkForm" class="modal-form">
+        <p id="linkModalResource" class="modal-sub-inline"></p>
+        <label for="adminLinkInput">Drive / PDF Link</label>
+        <input type="url" id="adminLinkInput" placeholder="https://drive.google.com/..." required />
+        <button type="submit" class="btn-primary full-width">Save Link</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Add Resource Modal -->
   <div id="resourceModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resourceModalTitle">
     <div class="modal-content">
@@ -477,6 +499,7 @@
         <label for="resSubject">Subject</label>
         <select id="resSubject" required>
           <option value="DSA">DSA</option>
+          <option value="OOPM">OOP (OOPM)</option>
           <option value="DBMS">DBMS</option>
           <option value="OS">Operating Systems</option>
           <option value="Probability">Probability &amp; Stats</option>

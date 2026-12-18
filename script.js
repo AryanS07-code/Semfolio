@@ -6,6 +6,14 @@ const defaultUsers = [
     course: "B.Tech CS & Data Science",
     password: "1234",
     lastLogin: "Initial Demo Account"
+  },
+  {
+    name: "Admin",
+    userId: "admin@semfolio.in",
+    course: "Administrator",
+    password: "admin123",
+    role: "admin",
+    lastLogin: "Initial Admin Account"
   }
 ];
 
@@ -57,13 +65,45 @@ const defaultResources = [
     subject: "Mechanics",
     type: "Notes",
     link: "https://example.com/mechanics-notes"
+  },
+  {
+    id: 7,
+    title: "OOPM Previous Year Question Paper (PYQ)",
+    course: "B.Tech CS & Data Science",
+    subject: "OOPM",
+    type: "PYQ",
+    link: ""
+  },
+  {
+    id: 8,
+    title: "CD304 DBMS Previous Year Question Paper (Dec 2024 & Dec 2025)",
+    course: "B.Tech CS & Data Science",
+    subject: "DBMS",
+    type: "PYQ",
+    link: ""
   }
 ];
 
 // --- STATE ---
 let users = JSON.parse(localStorage.getItem("semfolio_users")) || defaultUsers;
+// Make sure the admin account exists for returning visitors
+if (!users.some((u) => u.role === "admin")) {
+  users.push(defaultUsers.find((u) => u.role === "admin"));
+  localStorage.setItem("semfolio_users", JSON.stringify(users));
+}
 let currentUser = JSON.parse(localStorage.getItem("semfolio_current_user")) || null;
-let resources = JSON.parse(localStorage.getItem("semfolio_resources")) || defaultResources;
+let resources = JSON.parse(localStorage.getItem("semfolio_resources")) || defaultResources.map((r) => ({ ...r }));
+
+// One-time seed update: drop the earlier demo PYQs (ids 7-13) and add the OOPM + DBMS PYQ cards.
+// Runs once, so resources an admin removes later stay removed.
+if (localStorage.getItem("semfolio_seed_version") !== "2") {
+  resources = resources.filter((r) => r.id < 7 || r.id > 13);
+  defaultResources
+    .filter((d) => d.id >= 7)
+    .forEach((d) => resources.push({ ...d }));
+  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
+  localStorage.setItem("semfolio_seed_version", "2");
+}
 let savedIds = JSON.parse(localStorage.getItem("semfolio_saved")) || [];
 let activeSubject = "All";
 let activeType = "All";
@@ -128,6 +168,10 @@ function safeUrl(rawUrl) {
     // Fall through to safe anchor
   }
   return "#resources";
+}
+
+function isAdmin() {
+  return Boolean(currentUser && currentUser.role === "admin");
 }
 
 function showToast(message) {
@@ -204,6 +248,12 @@ document.getElementById("closeAuthModalBtn").addEventListener("click", () => {
 document.getElementById("fillDemoBtn").addEventListener("click", () => {
   document.getElementById("loginUserId").value = "student@semfolio.in";
   document.getElementById("loginPassword").value = "1234";
+  loginError.classList.add("hidden");
+});
+
+document.getElementById("fillAdminBtn").addEventListener("click", () => {
+  document.getElementById("loginUserId").value = "admin@semfolio.in";
+  document.getElementById("loginPassword").value = "admin123";
   loginError.classList.add("hidden");
 });
 
@@ -300,13 +350,14 @@ function syncAuthUI() {
   mobileUserActions.classList.toggle("hidden", !isLoggedIn);
 
   if (isLoggedIn) {
-    const label = `${currentUser.name} (${currentUser.course})`;
+    const label = isAdmin() ? `${currentUser.name} (Admin)` : `${currentUser.name} (${currentUser.course})`;
     welcomeUser.textContent = label;
     mobileWelcomeUser.textContent = label;
   }
 
   statRegisteredUsers.textContent = users.length;
   statTotalResources.textContent = resources.length;
+  renderResources();
 }
 
 // --- FILTER HELPERS ---
@@ -386,7 +437,9 @@ function renderResources() {
   grid.innerHTML = filtered
     .map((item) => {
       const isSaved = savedIds.includes(item.id);
+      const hasLink = Boolean(item.link && item.link.trim());
       const href = safeUrl(item.link);
+      const admin = isAdmin();
       const safeTypeClass = ["Notes", "PYQ", "Lab"].includes(item.type) ? item.type : "Notes";
       return `
         <article class="card">
@@ -410,18 +463,30 @@ function renderResources() {
             </div>
           </div>
           <div class="card-actions">
-            <a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="card-link">
-              Open Resource ↗
-            </a>
-            <button
-              class="copy-btn"
-              type="button"
-              onclick="copyResourceLink('${escapeHtml(href)}')"
-              title="Copy link"
-            >
-              Copy
-            </button>
+            ${
+              hasLink
+                ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="card-link">Open Resource ↗</a>
+                   <button
+                     class="copy-btn"
+                     type="button"
+                     onclick="copyResourceLink('${escapeHtml(href)}')"
+                     title="Copy link"
+                   >Copy</button>`
+                : `<span class="card-link disabled">Link coming soon</span>`
+            }
           </div>
+          ${
+            admin
+              ? `<div class="admin-actions">
+                   <button class="admin-btn" type="button" onclick="openLinkModal(${Number(item.id)})">
+                     ${hasLink ? "✎ Edit Link" : "+ Add Link"}
+                   </button>
+                   <button class="admin-btn remove-btn" type="button" onclick="removeResource(${Number(item.id)})">
+                     🗑 Remove
+                   </button>
+                 </div>`
+              : ""
+          }
         </article>
       `;
     })
@@ -440,6 +505,54 @@ function toggleSave(id) {
   localStorage.setItem("semfolio_saved", JSON.stringify(savedIds));
   renderResources();
 }
+
+// --- ADMIN: REMOVE RESOURCE / SET LINK ---
+let editingLinkId = null;
+const linkModal = document.getElementById("linkModal");
+const linkForm = document.getElementById("linkForm");
+const linkModalTitle = document.getElementById("linkModalTitle");
+const adminLinkInput = document.getElementById("adminLinkInput");
+
+function removeResource(id) {
+  if (!isAdmin()) return;
+  const item = resources.find((r) => r.id === id);
+  if (!item || !window.confirm(`Remove "${item.title}" from the library?`)) return;
+  resources = resources.filter((r) => r.id !== id);
+  savedIds = savedIds.filter((savedId) => savedId !== id);
+  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
+  localStorage.setItem("semfolio_saved", JSON.stringify(savedIds));
+  renderResources();
+  showToast("Resource removed.");
+}
+
+function openLinkModal(id) {
+  if (!isAdmin()) return;
+  const item = resources.find((r) => r.id === id);
+  if (!item) return;
+  editingLinkId = id;
+  linkModalTitle.textContent = item.link ? "Edit Resource Link" : "Add Resource Link";
+  document.getElementById("linkModalResource").textContent = item.title;
+  adminLinkInput.value = item.link || "";
+  linkModal.classList.remove("hidden");
+  adminLinkInput.focus();
+}
+
+linkForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (!isAdmin() || editingLinkId === null) return;
+  const item = resources.find((r) => r.id === editingLinkId);
+  if (!item) return;
+  item.link = adminLinkInput.value.trim();
+  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
+  linkModal.classList.add("hidden");
+  editingLinkId = null;
+  renderResources();
+  showToast("Resource link saved.");
+});
+
+document.getElementById("closeLinkModalBtn").addEventListener("click", () => {
+  linkModal.classList.add("hidden");
+});
 
 function copyResourceLink(url) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -535,7 +648,7 @@ document.getElementById("resourceForm").addEventListener("submit", (e) => {
 });
 
 // --- MODAL BACKDROP & ESCAPE CLOSE ---
-[authModal, resourceModal].forEach((modalEl) => {
+[authModal, resourceModal, linkModal].forEach((modalEl) => {
   modalEl.addEventListener("click", (e) => {
     if (e.target === modalEl) {
       modalEl.classList.add("hidden");
@@ -548,6 +661,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     authModal.classList.add("hidden");
     resourceModal.classList.add("hidden");
+    linkModal.classList.add("hidden");
     pendingOpenResourceModal = false;
   }
 });

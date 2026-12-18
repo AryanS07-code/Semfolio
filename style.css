@@ -1255,3 +1255,48 @@ code {
     display: none;
   }
 }
+
+
+/* --- Admin controls & link-pending state --- */
+.card-link.disabled {
+  background: var(--surface-muted);
+  color: var(--ink-secondary);
+  border: 1px dashed var(--border-strong);
+  cursor: not-allowed;
+}
+
+.admin-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border);
+}
+
+.admin-btn {
+  flex: 1;
+  background: var(--surface-muted);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+.admin-btn:hover {
+  background: var(--border);
+}
+
+.admin-btn.remove-btn {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.admin-btn.remove-btn:hover {
+  background: #fee2e2;
+}
