@@ -1,14 +1,3 @@
-// --- DEFAULT DATA ---
-const defaultUsers = [
-  {
-    name: "Demo Student",
-    userId: "student@semfolio.in",
-    course: "B.Tech CS & Data Science",
-    password: "1234",
-    lastLogin: "Initial Demo Account"
-  }
-];
-
 // --- STATE ---
 // CODE_RESOURCES (data.js) = starter cards, also used as a fallback if the live database is not set up.
 const CODE_RESOURCES = (window.SEMFOLIO_RESOURCES || []).map((r) => ({ ...r }));
@@ -29,7 +18,7 @@ if (cloudEnabled) {
 let cloudResources = [];
 let cloudState = cloudEnabled ? "loading" : "off"; // loading | ready | error | off
 
-const LOCAL_KEY = "semfolio_local_resources"; // resources a student adds in their own browser only
+const NEW_DAYS = 7; // cards published in the last 7 days get a NEW badge
 
 function readJSON(key, fallback) {
   try {
@@ -43,29 +32,24 @@ function writeJSON(key, value) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-// Student accounts live in this browser. Admin is NEVER stored locally (it uses Firebase sign-in).
-let users = (readJSON("semfolio_users", null) || defaultUsers).filter((u) => u.role !== "admin");
-let currentUser = readJSON("semfolio_current_user", null);
-if (currentUser && currentUser.role === "admin") currentUser = null;
+// Accounts now live in Firebase (shared across devices). Remove the old browser-only data.
+[
+  "semfolio_users", "semfolio_current_user", "semfolio_local_resources", "semfolio_resources",
+  "semfolio_seed_version", "semfolio_link_overrides", "semfolio_removed_ids"
+].forEach((k) => localStorage.removeItem(k));
 
-// Clean up the old storage format that froze cards in the browser.
-const legacyResources = readJSON("semfolio_resources", null);
-if (legacyResources && localStorage.getItem(LOCAL_KEY) === null) {
-  writeJSON(LOCAL_KEY, legacyResources.filter((r) => Number(r.id) > 1e12));
-}
-["semfolio_resources", "semfolio_seed_version", "semfolio_link_overrides", "semfolio_removed_ids"].forEach((k) =>
-  localStorage.removeItem(k)
-);
-
-let localResources = readJSON(LOCAL_KEY, []);
+let currentUser = null; // set by Firebase sign-in
+let submissions = []; // admin: every submission, student: only their own
+let unsubscribeSubmissions = null;
+let registeringProfile = null; // name/course while a new account is being created
+let announceLogin = false;
 let resources = [];
 
 function buildResources() {
-  let shared;
-  if (cloudState === "ready") shared = cloudResources;
-  else if (cloudState === "loading") shared = [];
-  else shared = CODE_RESOURCES; // off or error
-  resources = [...localResources, ...shared.map((r) => ({ ...r }))];
+  resources = cloudState === "loading" ? [] : (cloudState === "ready" ? cloudResources : CODE_RESOURCES).map((r) => ({ ...r }));
+}
+function isNew(item) {
+  return Boolean(item.createdAt) && Date.now() - Number(item.createdAt) < NEW_DAYS * 86400000;
 }
 buildResources();
 
@@ -113,6 +97,13 @@ const statTotalResources = document.getElementById("statTotalResources");
 const statRegisteredUsers = document.getElementById("statRegisteredUsers");
 const toastEl = document.getElementById("toast");
 const seedCloudBtn = document.getElementById("seedCloudBtn");
+const submissionsBtn = document.getElementById("submissionsBtn");
+const submissionsBadge = document.getElementById("submissionsBadge");
+const submissionsModal = document.getElementById("submissionsModal");
+const submissionsList = document.getElementById("submissionsList");
+const resourceModalTitle = document.getElementById("resourceModalTitle");
+const resourceModalNote = document.getElementById("resourceModalNote");
+const resourceSubmitBtn = document.getElementById("resourceSubmitBtn");
 
 // --- HELPERS ---
 function escapeHtml(value) {
@@ -165,11 +156,24 @@ function openAuthModal(tab = "login") {
 }
 
 function openResourceWorkflow() {
+  if (!cloudEnabled) {
+    showToast("Contributions are unavailable right now.");
+    return;
+  }
   if (!currentUser) {
     pendingOpenResourceModal = true;
     openAuthModal("login");
     showToast("Sign in first to add a new resource.");
     return;
+  }
+  if (isAdmin()) {
+    resourceModalTitle.textContent = "Add Study Resource";
+    resourceModalNote.textContent = "As admin, this is published for everyone immediately.";
+    resourceSubmitBtn.textContent = "Publish Resource";
+  } else {
+    resourceModalTitle.textContent = "Suggest a Resource";
+    resourceModalNote.textContent = "The admin reviews every suggestion. Approved ones appear in the library for everyone.";
+    resourceSubmitBtn.textContent = "Submit for Review";
   }
   resourceModal.classList.remove("hidden");
 }
@@ -211,114 +215,123 @@ document.getElementById("closeAuthModalBtn").addEventListener("click", () => {
   authModal.classList.add("hidden");
 });
 
-document.getElementById("fillDemoBtn").addEventListener("click", () => {
-  document.getElementById("loginUserId").value = "student@semfolio.in";
-  document.getElementById("loginPassword").value = "1234";
-  loginError.classList.add("hidden");
+// --- ACCOUNT HELPERS ---
+// Enrollment IDs are turned into a private pseudo-email so Firebase can sign the student in.
+function toAuthEmail(raw) {
+  const v = String(raw).trim().toLowerCase().replace(/\s+/g, "");
+  return v.includes("@") ? v : `${v}@students.semfolio.app`;
+}
+
+function authMessage(err) {
+  switch (err && err.code) {
+    case "auth/email-already-in-use":
+      return "This Email/ID is already registered. Please sign in.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    case "auth/invalid-email":
+      return "That Email/ID isn't valid. Use a full email, or letters and numbers only.";
+    case "auth/invalid-credential":
+    case "auth/invalid-login-credentials":
+    case "auth/wrong-password":
+    case "auth/user-not-found":
+      return "Invalid Email/ID or password.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please wait a few minutes and try again.";
+    case "auth/network-request-failed":
+      return "Network problem. Check your connection and try again.";
+    default:
+      return "Something went wrong. Please try again.";
+  }
+}
+
+document.getElementById("forgotPasswordBtn").addEventListener("click", async () => {
+  const raw = document.getElementById("loginUserId").value.trim();
+  if (!cloudEnabled) return;
+  if (!raw.includes("@")) {
+    loginError.textContent = "Type your email address above first. Password reset needs an email, not an enrollment ID.";
+    loginError.classList.remove("hidden");
+    return;
+  }
+  try {
+    await auth.sendPasswordResetEmail(raw.toLowerCase());
+    loginError.classList.add("hidden");
+    showToast("Password reset email sent. Check your inbox and spam folder.");
+  } catch (err) {
+    loginError.textContent = authMessage(err);
+    loginError.classList.remove("hidden");
+  }
 });
 
 // --- LOGIN HANDLER ---
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
-  const idInput = document.getElementById("loginUserId").value.trim().toLowerCase();
-  const passInput = document.getElementById("loginPassword").value;
-
-  // Admin signs in through Firebase (password is kept in Firebase, not in this code)
-  if (cloudEnabled && idInput === ADMIN_EMAIL) {
-    try {
-      await auth.signInWithEmailAndPassword(idInput, passInput);
-    } catch (err) {
-      loginError.textContent = "Invalid admin email or password.";
-      loginError.classList.remove("hidden");
-      return;
-    }
-    form.reset();
-    authModal.classList.add("hidden");
-    showToast("Welcome, Admin!");
-    if (pendingOpenResourceModal) {
-      pendingOpenResourceModal = false;
-      resourceModal.classList.remove("hidden");
-    }
-    return;
-  }
-
-  const userIndex = users.findIndex(
-    (u) => u.userId.toLowerCase() === idInput && u.password === passInput
-  );
-
-  if (userIndex === -1) {
-    loginError.textContent = "Invalid ID/Email or Password. Try registering or use the demo login.";
+  if (!cloudEnabled) {
+    loginError.textContent = "Sign-in is unavailable right now. Please try again later.";
     loginError.classList.remove("hidden");
     return;
   }
-
-  users[userIndex].lastLogin = new Date().toLocaleString();
-  writeJSON("semfolio_users", users);
-
-  currentUser = users[userIndex];
-  writeJSON("semfolio_current_user", currentUser);
-  form.reset();
-  authModal.classList.add("hidden");
-  syncAuthUI();
-  showToast(`Welcome back, ${currentUser.name}!`);
-
-  if (pendingOpenResourceModal) {
-    pendingOpenResourceModal = false;
-    resourceModal.classList.remove("hidden");
+  const email = toAuthEmail(document.getElementById("loginUserId").value);
+  const password = document.getElementById("loginPassword").value;
+  announceLogin = true;
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+  } catch (err) {
+    announceLogin = false;
+    loginError.textContent = authMessage(err);
+    loginError.classList.remove("hidden");
+    return;
   }
+  form.reset();
+  loginError.classList.add("hidden");
+  authModal.classList.add("hidden");
 });
 
 // --- REGISTER HANDLER ---
-registerForm.addEventListener("submit", (e) => {
+registerForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const name = document.getElementById("regName").value.trim();
-  const userId = document.getElementById("regUserId").value.trim();
-  const course = document.getElementById("regCourse").value;
-  const password = document.getElementById("regPassword").value;
-
-  const exists =
-    users.some((u) => u.userId.toLowerCase() === userId.toLowerCase()) ||
-    (ADMIN_EMAIL && userId.toLowerCase() === ADMIN_EMAIL);
-  if (exists) {
-    regError.textContent = "This Email or Enrollment ID is already registered. Please sign in.";
+  const form = e.target;
+  if (!cloudEnabled) {
+    regError.textContent = "Registration is unavailable right now. Please try again later.";
     regError.classList.remove("hidden");
     return;
   }
+  const name = document.getElementById("regName").value.trim();
+  const course = document.getElementById("regCourse").value;
+  const password = document.getElementById("regPassword").value;
+  const email = toAuthEmail(document.getElementById("regUserId").value);
 
-  const newUser = {
-    name,
-    userId,
-    course,
-    password,
-    lastLogin: new Date().toLocaleString()
-  };
-
-  users.unshift(newUser);
-  writeJSON("semfolio_users", users);
-
-  currentUser = newUser;
-  writeJSON("semfolio_current_user", currentUser);
-  e.target.reset();
-  authModal.classList.add("hidden");
-  syncAuthUI();
-  showToast(`Account created! Welcome, ${currentUser.name}.`);
-
-  if (pendingOpenResourceModal) {
-    pendingOpenResourceModal = false;
-    resourceModal.classList.remove("hidden");
+  registeringProfile = { name, course };
+  announceLogin = true;
+  try {
+    const cred = await auth.createUserWithEmailAndPassword(email, password);
+    try {
+      await db.collection("users").doc(cred.user.uid).set({ name, course, email, createdAt: Date.now() });
+    } catch (profileErr) {
+      console.error("Could not save profile:", profileErr);
+    }
+  } catch (err) {
+    announceLogin = false;
+    registeringProfile = null;
+    regError.textContent = authMessage(err);
+    regError.classList.remove("hidden");
+    return;
   }
+  registeringProfile = null;
+  form.reset();
+  regError.classList.add("hidden");
+  authModal.classList.add("hidden");
 });
 
 // --- LOGOUT ---
 function handleLogout() {
-  const wasAdmin = isAdmin();
   currentUser = null;
-  localStorage.removeItem("semfolio_current_user");
-  if (wasAdmin && auth) auth.signOut();
+  if (auth) auth.signOut();
+  stopSubmissionsListener();
+  submissions = [];
   closeMobileDrawer();
   syncAuthUI();
-  showToast("Signed out of student portal.");
+  showToast("Signed out.");
 }
 
 document.getElementById("logoutBtn").addEventListener("click", handleLogout);
@@ -332,16 +345,16 @@ function syncAuthUI() {
   userActions.classList.toggle("hidden", !isLoggedIn);
   mobileGuestActions.classList.toggle("hidden", isLoggedIn);
   mobileUserActions.classList.toggle("hidden", !isLoggedIn);
+  submissionsBtn.classList.toggle("hidden", !isLoggedIn);
 
   if (isLoggedIn) {
-    const label = isAdmin() ? `${currentUser.name} (Admin)` : `${currentUser.name} (${currentUser.course})`;
+    const label = isAdmin() || !currentUser.course ? `${currentUser.name}${isAdmin() ? " (Admin)" : ""}` : `${currentUser.name} (${currentUser.course})`;
     welcomeUser.textContent = label;
     mobileWelcomeUser.textContent = label;
   }
 
-  statRegisteredUsers.textContent = users.length;
-  statTotalResources.textContent = resources.length;
   renderResources();
+  renderSubmissionsUI();
 }
 
 // --- FILTER HELPERS ---
@@ -382,6 +395,7 @@ function renderResources() {
   const query = searchInput.value.toLowerCase().trim();
   savedCountEl.textContent = savedIds.filter((id) => resources.some((r) => r.id === id)).length;
   statTotalResources.textContent = resources.length;
+  statRegisteredUsers.textContent = resources.filter(isNew).length;
 
   const hasActiveFilters =
     activeCourse !== "All Courses" ||
@@ -439,7 +453,10 @@ function renderResources() {
         <article class="card">
           <div>
             <div class="card-top">
-              <span class="badge ${safeTypeClass}">${escapeHtml(item.type)}</span>
+              <div class="card-badges">
+                <span class="badge ${safeTypeClass}">${escapeHtml(item.type)}</span>
+                ${isNew(item) ? '<span class="badge-new">NEW</span>' : ""}
+              </div>
               <button
                 class="bookmark-btn ${isSaved ? "saved" : ""}"
                 type="button"
@@ -507,23 +524,14 @@ const linkForm = document.getElementById("linkForm");
 const linkModalTitle = document.getElementById("linkModalTitle");
 const adminLinkInput = document.getElementById("adminLinkInput");
 
-const isLocalResource = (id) => localResources.some((r) => r.id === id);
-
 async function removeResource(id) {
   if (!isAdmin()) return;
   const item = resources.find((r) => r.id === id);
   if (!item || !window.confirm(`Remove "${item.title}" from the library?`)) return;
   try {
-    if (isLocalResource(id)) {
-      localResources = localResources.filter((r) => r.id !== id);
-      writeJSON(LOCAL_KEY, localResources);
-      buildResources();
-    } else {
-      await db.collection("resources").doc(String(id)).delete(); // live update arrives via listener
-    }
+    await db.collection("resources").doc(String(id)).delete(); // live update arrives via listener
     savedIds = savedIds.filter((savedId) => savedId !== id);
     writeJSON("semfolio_saved", savedIds);
-    renderResources();
     showToast("Resource removed for everyone.");
   } catch (err) {
     console.error(err);
@@ -547,19 +555,10 @@ linkForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!isAdmin() || editingLinkId === null) return;
   const id = editingLinkId;
-  const newLink = adminLinkInput.value.trim();
   try {
-    if (isLocalResource(id)) {
-      const local = localResources.find((r) => r.id === id);
-      local.link = newLink;
-      writeJSON(LOCAL_KEY, localResources);
-      buildResources();
-    } else {
-      await db.collection("resources").doc(String(id)).update({ link: newLink });
-    }
+    await db.collection("resources").doc(String(id)).update({ link: adminLinkInput.value.trim() });
     linkModal.classList.add("hidden");
     editingLinkId = null;
-    renderResources();
     showToast("Link saved for everyone.");
   } catch (err) {
     console.error(err);
@@ -648,9 +647,10 @@ document.getElementById("closeModalBtn").addEventListener("click", () => {
 
 document.getElementById("resourceForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (!currentUser || !cloudEnabled) return;
   const form = e.target;
-  const newItem = {
-    id: Date.now(),
+  const now = Date.now();
+  const item = {
     title: document.getElementById("resTitle").value.trim(),
     course: document.getElementById("resCourse").value,
     subject: document.getElementById("resSubject").value,
@@ -658,29 +658,162 @@ document.getElementById("resourceForm").addEventListener("submit", async (e) => 
     link: document.getElementById("resLink").value.trim()
   };
 
-  if (isAdmin() && cloudEnabled) {
-    // Admin: publish to the shared live library
-    try {
+  try {
+    if (isAdmin()) {
+      // Admin: publish straight to the shared library
       const minOrder = Math.min(0, ...cloudResources.map((r) => Number(r.order) || 0));
-      await db.collection("resources").doc(String(newItem.id)).set({ ...newItem, order: minOrder - 1 });
-      form.reset();
-      resourceModal.classList.add("hidden");
+      await db.collection("resources").doc(String(now)).set({ id: now, ...item, order: minOrder - 1, createdAt: now });
       showToast("Resource published for everyone!");
-    } catch (err) {
-      console.error(err);
-      showToast("Could not publish. Check your connection / admin sign-in.");
+    } else {
+      // Student: goes to the admin's review queue
+      await db.collection("submissions").doc(String(now)).set({
+        ...item,
+        status: "pending",
+        submittedBy: currentUser.uid,
+        submitterName: currentUser.name,
+        submitterEmail: currentUser.userId,
+        createdAt: now
+      });
+      showToast("Submitted! The admin will review it soon.");
     }
+    form.reset();
+    resourceModal.classList.add("hidden");
+  } catch (err) {
+    console.error(err);
+    showToast("Could not save. Check your connection and try again.");
+  }
+});
+
+// --- SUBMISSIONS (student: my submissions, admin: review queue) ---
+function stopSubmissionsListener() {
+  if (unsubscribeSubmissions) {
+    unsubscribeSubmissions();
+    unsubscribeSubmissions = null;
+  }
+}
+
+function startSubmissionsListener() {
+  stopSubmissionsListener();
+  if (!cloudEnabled || !currentUser) return;
+  const col = db.collection("submissions");
+  const query = isAdmin() ? col : col.where("submittedBy", "==", currentUser.uid);
+  unsubscribeSubmissions = query.onSnapshot(
+    (snap) => {
+      submissions = snap.docs
+        .map((d) => ({ ...d.data(), docId: d.id }))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      renderSubmissionsUI();
+    },
+    (err) => console.error("Submissions listener error:", err)
+  );
+}
+
+function renderSubmissionsUI() {
+  const pending = submissions.filter((s) => s.status === "pending").length;
+  submissionsBtn.firstElementChild.textContent = isAdmin() ? "Review Submissions" : "My Submissions";
+  submissionsBadge.textContent = pending;
+  submissionsBadge.classList.toggle("hidden", pending === 0);
+  if (!submissionsModal.classList.contains("hidden")) renderSubmissionsList();
+}
+
+function renderSubmissionsList() {
+  const admin = isAdmin();
+  document.getElementById("submissionsTitle").textContent = admin ? "Student Submissions" : "My Submissions";
+  document.getElementById("submissionsSub").textContent = admin
+    ? "Approve to publish a resource for everyone, or reject it."
+    : "Resources you suggested. Approved ones now appear in the library.";
+
+  if (submissions.length === 0) {
+    submissionsList.innerHTML = `<div class="empty-state"><h3>No submissions yet</h3><p>${
+      admin ? "New student suggestions will show up here." : "Use “+ Add Resource” to suggest one."
+    }</p></div>`;
     return;
   }
 
-  // Student: saved only in their own browser
-  localResources.unshift(newItem);
-  writeJSON(LOCAL_KEY, localResources);
-  buildResources();
-  form.reset();
-  resourceModal.classList.add("hidden");
-  renderResources();
-  showToast("Resource added to your library (visible only to you).");
+  const order = { pending: 0, approved: 1, rejected: 2 };
+  const sorted = [...submissions].sort(
+    (a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || (b.createdAt || 0) - (a.createdAt || 0)
+  );
+
+  submissionsList.innerHTML = sorted
+    .map((s) => {
+      const status = ["pending", "approved", "rejected"].includes(s.status) ? s.status : "pending";
+      const id = escapeHtml(s.docId);
+      return `
+        <div class="sub-item">
+          <div class="sub-main">
+            <div class="sub-title">${escapeHtml(s.title)}</div>
+            <div class="card-meta-tags">
+              <span class="meta-chip">${escapeHtml(s.subject)}</span>
+              <span class="meta-chip">${escapeHtml(s.type)}</span>
+              <span class="meta-chip course-chip">${escapeHtml(s.course)}</span>
+            </div>
+            ${admin ? `<div class="sub-by">From ${escapeHtml(s.submitterName || "Student")} · ${escapeHtml(s.submitterEmail || "")}</div>` : ""}
+            <a class="sub-link" href="${escapeHtml(safeUrl(s.link))}" target="_blank" rel="noopener noreferrer">Open link ↗</a>
+          </div>
+          <div class="sub-side">
+            <span class="status-chip ${status}">${status}</span>
+            ${
+              admin
+                ? `<div class="sub-actions">
+                     ${status === "pending" ? `<button class="admin-btn approve-btn" type="button" data-action="approve" data-id="${id}">✓ Approve</button>
+                     <button class="admin-btn remove-btn" type="button" data-action="reject" data-id="${id}">✕ Reject</button>` : `<button class="admin-btn" type="button" data-action="delete" data-id="${id}">Delete</button>`}
+                   </div>`
+                : ""
+            }
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+async function approveSubmission(docId) {
+  const sub = submissions.find((x) => x.docId === docId);
+  if (!isAdmin() || !sub || sub.status !== "pending") return;
+  const now = Date.now();
+  const minOrder = Math.min(0, ...cloudResources.map((r) => Number(r.order) || 0));
+  const batch = db.batch();
+  batch.set(db.collection("resources").doc(String(now)), {
+    id: now,
+    title: sub.title,
+    course: sub.course,
+    subject: sub.subject,
+    type: sub.type,
+    link: sub.link,
+    order: minOrder - 1,
+    createdAt: now
+  });
+  batch.update(db.collection("submissions").doc(docId), { status: "approved", reviewedAt: now });
+  await batch.commit();
+  showToast("Approved and published for everyone.");
+}
+
+submissionsList.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn || !isAdmin()) return;
+  const { action, id } = btn.dataset;
+  btn.disabled = true;
+  try {
+    if (action === "approve") await approveSubmission(id);
+    else if (action === "reject") {
+      await db.collection("submissions").doc(id).update({ status: "rejected", reviewedAt: Date.now() });
+      showToast("Submission rejected.");
+    } else if (action === "delete") {
+      await db.collection("submissions").doc(id).delete();
+    }
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    showToast("Action failed. Check your connection / admin sign-in.");
+  }
+});
+
+submissionsBtn.addEventListener("click", () => {
+  renderSubmissionsList();
+  submissionsModal.classList.remove("hidden");
+});
+document.getElementById("closeSubmissionsBtn").addEventListener("click", () => {
+  submissionsModal.classList.add("hidden");
 });
 
 // --- ADMIN: upload the starter cards from data.js into the empty live database (one time) ---
@@ -700,7 +833,7 @@ seedCloudBtn.addEventListener("click", async () => {
 });
 
 // --- MODAL BACKDROP & ESCAPE CLOSE ---
-[authModal, resourceModal, linkModal].forEach((modalEl) => {
+[authModal, resourceModal, linkModal, submissionsModal].forEach((modalEl) => {
   modalEl.addEventListener("click", (e) => {
     if (e.target === modalEl) {
       modalEl.classList.add("hidden");
@@ -714,6 +847,7 @@ document.addEventListener("keydown", (e) => {
     authModal.classList.add("hidden");
     resourceModal.classList.add("hidden");
     linkModal.classList.add("hidden");
+    submissionsModal.classList.add("hidden");
     pendingOpenResourceModal = false;
   }
 });
@@ -725,7 +859,7 @@ syncCourseSelectionUI();
 renderResources();
 
 if (cloudEnabled) {
-  // Live library: every change the admin makes appears here instantly for all visitors.
+  // Live library: every change appears here instantly for all visitors.
   db.collection("resources").onSnapshot(
     (snap) => {
       cloudResources = snap.docs
@@ -744,13 +878,48 @@ if (cloudEnabled) {
     }
   );
 
-  // Admin session (real Firebase sign-in)
-  auth.onAuthStateChanged((user) => {
-    if (user && user.email && user.email.toLowerCase() === ADMIN_EMAIL) {
-      currentUser = { name: "Admin", userId: user.email, course: "Administrator", role: "admin" };
-    } else if (currentUser && currentUser.role === "admin") {
+  // Real accounts (shared across devices) via Firebase Authentication
+  auth.onAuthStateChanged(async (user) => {
+    stopSubmissionsListener();
+    if (!user) {
       currentUser = null;
+      submissions = [];
+      syncAuthUI();
+      return;
     }
+
+    const email = String(user.email || "").toLowerCase();
+    if (email === ADMIN_EMAIL) {
+      currentUser = { uid: user.uid, name: "Admin", userId: user.email, course: "Administrator", role: "admin" };
+    } else {
+      let profile = registeringProfile;
+      if (!profile) {
+        try {
+          const snap = await db.collection("users").doc(user.uid).get();
+          if (snap.exists) profile = snap.data();
+        } catch (err) {
+          console.error("Could not load profile:", err);
+        }
+      }
+      currentUser = {
+        uid: user.uid,
+        name: (profile && profile.name) || email.split("@")[0],
+        userId: user.email,
+        course: (profile && profile.course) || "",
+        role: "student"
+      };
+    }
+
     syncAuthUI();
+    startSubmissionsListener();
+
+    if (announceLogin) {
+      announceLogin = false;
+      showToast(`Welcome, ${currentUser.name}!`);
+    }
+    if (pendingOpenResourceModal) {
+      pendingOpenResourceModal = false;
+      openResourceWorkflow();
+    }
   });
 }

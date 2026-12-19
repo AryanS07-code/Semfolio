@@ -1300,3 +1300,142 @@ code {
 .admin-btn.remove-btn:hover {
   background: #fee2e2;
 }
+
+
+/* ---- NEW badge ---- */
+.card-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.badge-new {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* ---- Submissions ---- */
+.count-pill {
+  display: inline-block;
+  min-width: 1.35rem;
+  margin-left: 0.45rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.submissions-card {
+  max-width: 680px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.submissions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.sub-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.sub-main {
+  min-width: 0;
+}
+
+.sub-title {
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 0.4rem;
+  overflow-wrap: anywhere;
+}
+
+.sub-by {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.sub-link {
+  display: inline-block;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.sub-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.sub-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.status-chip {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+}
+
+.status-chip.pending {
+  background: var(--amber-soft);
+  color: var(--amber-ink);
+}
+
+.status-chip.approved {
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
+.status-chip.rejected {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.admin-btn.approve-btn {
+  color: var(--green-ink);
+  border-color: var(--green-ink);
+}
+
+@media (max-width: 560px) {
+  .sub-item {
+    flex-direction: column;
+  }
+  .sub-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sub-actions {
+    flex-direction: row;
+  }
+}

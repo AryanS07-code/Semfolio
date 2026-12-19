@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
 
@@ -133,7 +133,7 @@
             <div class="stat-divider"></div>
             <div class="stat-item">
               <strong id="statRegisteredUsers">1</strong>
-              <span>Active Students</span>
+              <span>New This Week</span>
             </div>
           </div>
         </div>
@@ -199,6 +199,9 @@
           <div class="auth-action-group">
             <button id="seedCloudBtn" class="btn-outline hidden" type="button" title="One-time: upload the starter cards to the live database">
               ⬆ Upload starter cards
+            </button>
+            <button id="submissionsBtn" class="btn-outline hidden" type="button">
+              <span>My Submissions</span><span id="submissionsBadge" class="count-pill hidden">0</span>
             </button>
             <button id="libraryAddBtn" class="btn-primary" type="button">
               + Contribute Resource
@@ -318,7 +321,7 @@
 
           <div class="cta-banner">
             <h3>Have clean notes or solved PYQs?</h3>
-            <p>Sign in with the demo student account or register your enrollment ID to publish links.</p>
+            <p>Register once, then suggest your resource links. Approved ones go live for everyone.</p>
             <button id="ctaAuthBtn" class="btn-primary" type="button">Open Student Portal</button>
           </div>
         </div>
@@ -327,21 +330,21 @@
           <details class="faq-item" open>
             <summary>Do I need an account just to browse or bookmark notes?</summary>
             <p>
-              No—you can search, filter by course or subject, bookmark resources, and open links immediately. Signing in lets you publish new resource links.
+              No—you can search, filter by course or subject, bookmark resources, and open links immediately. Signing in lets you suggest new resource links for the admin to approve.
             </p>
           </details>
 
           <details class="faq-item">
-            <summary>How can I test the student portal quickly?</summary>
+            <summary>How do I create a student account?</summary>
             <p>
-              Click <strong>Sign In</strong> in the header and use the demo credentials (<code>student@semfolio.in</code> / <code>1234</code>), or click the one-tap demo fill button inside the login dialog.
+              Click <strong>Student Register</strong>, enter your name, email (or enrollment ID), course and a password of at least 6 characters. Your account works on any phone or laptop.
             </p>
           </details>
 
           <details class="faq-item">
-            <summary>Where are added resources and bookmarks stored?</summary>
+            <summary>What happens after I suggest a resource?</summary>
             <p>
-              The library cards are live and shared, so you always see the latest resources. Your bookmarks and student account are saved locally in your browser so your workspace stays ready across reloads.
+              The admin reviews it. Once approved it appears in the library for everyone with a NEW badge, and you can track its status under My Submissions. Your bookmarks are saved in your browser.
             </p>
           </details>
 
@@ -400,7 +403,6 @@
 
     <div class="section-container footer-bottom">
       <span>© <span id="footerYear">2026</span> Semfolio. Built for students.</span>
-      <span>Demo Login: <code>student@semfolio.in</code> / <code>1234</code></span>
     </div>
   </footer>
 
@@ -432,8 +434,8 @@
         <button type="submit" class="btn-primary full-width">Sign In to Semfolio</button>
 
         <div class="demo-hint">
-          <span>Demo: <strong>student@semfolio.in</strong> / <strong>1234</strong></span>
-          <button id="fillDemoBtn" class="demo-fill-btn" type="button">Use Demo</button>
+          <span>Forgot your password?</span>
+          <button id="forgotPasswordBtn" class="demo-fill-btn" type="button">Reset by email</button>
         </div>
       </form>
 
@@ -443,7 +445,7 @@
         <input type="text" id="regName" placeholder="e.g., Aryan Shrivastava" required />
 
         <label for="regUserId">College Email or Enrollment ID</label>
-        <input type="text" id="regUserId" placeholder="e.g., 0905CD251001" required />
+        <input type="text" id="regUserId" placeholder="Your email (recommended) or enrollment ID" required />
 
         <label for="regCourse">Select Course / Branch</label>
         <select id="regCourse" required>
@@ -454,7 +456,7 @@
         </select>
 
         <label for="regPassword">Create Password</label>
-        <input type="password" id="regPassword" placeholder="Create a password" required />
+        <input type="password" id="regPassword" placeholder="At least 6 characters" required />
 
         <p id="regError" class="error-msg hidden"></p>
         <button type="submit" class="btn-primary full-width">Register &amp; Enter</button>
@@ -486,6 +488,7 @@
         <button id="closeModalBtn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
       </div>
       <form id="resourceForm" class="modal-form">
+        <p id="resourceModalNote" class="modal-sub-inline"></p>
         <label for="resTitle">Title / Topic</label>
         <input type="text" id="resTitle" placeholder="e.g., Unit 2: Linked Lists Notes" required />
 
@@ -517,8 +520,22 @@
         <label for="resLink">Drive / PDF Link</label>
         <input type="url" id="resLink" placeholder="https://drive.google.com/..." required />
 
-        <button type="submit" class="btn-primary full-width">Save Resource</button>
+        <button id="resourceSubmitBtn" type="submit" class="btn-primary full-width">Submit for Review</button>
       </form>
+    </div>
+  </div>
+
+  <!-- Submissions Modal (students: their own, admin: review queue) -->
+  <div id="submissionsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="submissionsTitle">
+    <div class="modal-content submissions-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="submissionsTitle">My Submissions</h2>
+          <p id="submissionsSub" class="modal-sub-inline"></p>
+        </div>
+        <button id="closeSubmissionsBtn" class="close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="submissionsList" class="submissions-list"></div>
     </div>
   </div>
 
@@ -528,8 +545,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-  <script src="firebase-config.js?v=4"></script>
-  <script src="data.js?v=4"></script>
-  <script src="script.js?v=4"></script>
+  <script src="firebase-config.js?v=5"></script>
+  <script src="data.js?v=5"></script>
+  <script src="script.js?v=5"></script>
 </body>
 </html>
