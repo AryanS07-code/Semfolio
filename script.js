@@ -6,116 +6,70 @@ const defaultUsers = [
     course: "B.Tech CS & Data Science",
     password: "1234",
     lastLogin: "Initial Demo Account"
-  },
-  {
-    name: "Admin",
-    userId: "admin@semfolio.in",
-    course: "Administrator",
-    password: "admin123",
-    role: "admin",
-    lastLogin: "Initial Admin Account"
-  }
-];
-
-const defaultResources = [
-  {
-    id: 1,
-    title: "Unit 1 & 2: Arrays, Linked Lists & Complexity",
-    course: "B.Tech CS & Data Science",
-    subject: "DSA",
-    type: "Notes",
-    link: "https://example.com/dsa-notes"
-  },
-  {
-    id: 2,
-    title: "End-Semester Previous Year Paper (2024–2025)",
-    course: "B.Tech CSE / IT",
-    subject: "DSA",
-    type: "PYQ",
-    link: "https://example.com/dsa-pyq"
-  },
-  {
-    id: 3,
-    title: "SQL Queries & Normalization Lab Manual",
-    course: "BCA / MCA",
-    subject: "DBMS",
-    type: "Lab",
-    link: "https://example.com/dbms-lab"
-  },
-  {
-    id: 4,
-    title: "CPU Scheduling & Deadlocks Complete Notes",
-    course: "B.Tech CSE / IT",
-    subject: "OS",
-    type: "Notes",
-    link: "https://example.com/os-notes"
-  },
-  {
-    id: 5,
-    title: "Random Variables & Bayes Theorem Solved PYQs",
-    course: "B.Tech CS & Data Science",
-    subject: "Probability",
-    type: "PYQ",
-    link: "https://example.com/prob-pyq"
-  },
-  {
-    id: 6,
-    title: "Statics, Friction & Trusses Formula Sheet",
-    course: "B.Tech Mechanical / Civil",
-    subject: "Mechanics",
-    type: "Notes",
-    link: "https://example.com/mechanics-notes"
-  },
-  {
-    id: 7,
-    title: "OOPM Previous Year Question Paper (PYQ)",
-    course: "B.Tech CS & Data Science",
-    subject: "OOPM",
-    type: "PYQ",
-    link: ""
-  },
-  {
-    id: 8,
-    title: "CD304 DBMS Previous Year Question Paper (Dec 2024 & Dec 2025)",
-    course: "B.Tech CS & Data Science",
-    subject: "DBMS",
-    type: "PYQ",
-    link: ""
   }
 ];
 
 // --- STATE ---
-let users = JSON.parse(localStorage.getItem("semfolio_users")) || defaultUsers;
-// Make sure the admin account exists for returning visitors
-if (!users.some((u) => u.role === "admin")) {
-  users.push(defaultUsers.find((u) => u.role === "admin"));
-  localStorage.setItem("semfolio_users", JSON.stringify(users));
-}
-let currentUser = JSON.parse(localStorage.getItem("semfolio_current_user")) || null;
-let resources = JSON.parse(localStorage.getItem("semfolio_resources")) || defaultResources.map((r) => ({ ...r }));
+// CODE_RESOURCES (data.js) = starter cards, also used as a fallback if the live database is not set up.
+const CODE_RESOURCES = (window.SEMFOLIO_RESOURCES || []).map((r) => ({ ...r }));
 
-// One-time seed update: drop the earlier demo PYQs (ids 7-13) and add the OOPM + DBMS PYQ cards.
-// Runs once, so resources an admin removes later stay removed.
-if (localStorage.getItem("semfolio_seed_version") !== "2") {
-  resources = resources.filter((r) => r.id < 7 || r.id > 13);
-  defaultResources
-    .filter((d) => d.id >= 7)
-    .forEach((d) => resources.push({ ...d }));
-  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
-  localStorage.setItem("semfolio_seed_version", "2");
+// --- LIVE DATABASE (Firebase) ---
+const FB = window.FIREBASE_CONFIG || {};
+const ADMIN_EMAIL = String(window.ADMIN_EMAIL || "").trim().toLowerCase();
+const cloudEnabled = Boolean(
+  window.firebase && FB.apiKey && !/PASTE/i.test(FB.apiKey) && ADMIN_EMAIL && !/PASTE/i.test(ADMIN_EMAIL)
+);
+let db = null;
+let auth = null;
+if (cloudEnabled) {
+  firebase.initializeApp(FB);
+  db = firebase.firestore();
+  auth = firebase.auth();
 }
-// Links written in defaultResources (the code you push to GitHub) fill in any card whose link is still empty
-// in this browser, so a link added in the code shows up for every visitor.
-let linksSynced = false;
-defaultResources.forEach((def) => {
-  const stored = resources.find((r) => r.id === def.id);
-  if (stored && def.link && def.link.trim() && !(stored.link && stored.link.trim())) {
-    stored.link = def.link;
-    linksSynced = true;
+let cloudResources = [];
+let cloudState = cloudEnabled ? "loading" : "off"; // loading | ready | error | off
+
+const LOCAL_KEY = "semfolio_local_resources"; // resources a student adds in their own browser only
+
+function readJSON(key, fallback) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key));
+    return value === null || value === undefined ? fallback : value;
+  } catch (_) {
+    return fallback;
   }
-});
-if (linksSynced) localStorage.setItem("semfolio_resources", JSON.stringify(resources));
-let savedIds = JSON.parse(localStorage.getItem("semfolio_saved")) || [];
+}
+function writeJSON(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+// Student accounts live in this browser. Admin is NEVER stored locally (it uses Firebase sign-in).
+let users = (readJSON("semfolio_users", null) || defaultUsers).filter((u) => u.role !== "admin");
+let currentUser = readJSON("semfolio_current_user", null);
+if (currentUser && currentUser.role === "admin") currentUser = null;
+
+// Clean up the old storage format that froze cards in the browser.
+const legacyResources = readJSON("semfolio_resources", null);
+if (legacyResources && localStorage.getItem(LOCAL_KEY) === null) {
+  writeJSON(LOCAL_KEY, legacyResources.filter((r) => Number(r.id) > 1e12));
+}
+["semfolio_resources", "semfolio_seed_version", "semfolio_link_overrides", "semfolio_removed_ids"].forEach((k) =>
+  localStorage.removeItem(k)
+);
+
+let localResources = readJSON(LOCAL_KEY, []);
+let resources = [];
+
+function buildResources() {
+  let shared;
+  if (cloudState === "ready") shared = cloudResources;
+  else if (cloudState === "loading") shared = [];
+  else shared = CODE_RESOURCES; // off or error
+  resources = [...localResources, ...shared.map((r) => ({ ...r }))];
+}
+buildResources();
+
+let savedIds = readJSON("semfolio_saved", []);
 let activeSubject = "All";
 let activeType = "All";
 let activeCourse = "All Courses";
@@ -158,6 +112,7 @@ const grid = document.getElementById("resourceGrid");
 const statTotalResources = document.getElementById("statTotalResources");
 const statRegisteredUsers = document.getElementById("statRegisteredUsers");
 const toastEl = document.getElementById("toast");
+const seedCloudBtn = document.getElementById("seedCloudBtn");
 
 // --- HELPERS ---
 function escapeHtml(value) {
@@ -262,17 +217,31 @@ document.getElementById("fillDemoBtn").addEventListener("click", () => {
   loginError.classList.add("hidden");
 });
 
-document.getElementById("fillAdminBtn").addEventListener("click", () => {
-  document.getElementById("loginUserId").value = "admin@semfolio.in";
-  document.getElementById("loginPassword").value = "admin123";
-  loginError.classList.add("hidden");
-});
-
 // --- LOGIN HANDLER ---
-loginForm.addEventListener("submit", (e) => {
+loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const form = e.target;
   const idInput = document.getElementById("loginUserId").value.trim().toLowerCase();
   const passInput = document.getElementById("loginPassword").value;
+
+  // Admin signs in through Firebase (password is kept in Firebase, not in this code)
+  if (cloudEnabled && idInput === ADMIN_EMAIL) {
+    try {
+      await auth.signInWithEmailAndPassword(idInput, passInput);
+    } catch (err) {
+      loginError.textContent = "Invalid admin email or password.";
+      loginError.classList.remove("hidden");
+      return;
+    }
+    form.reset();
+    authModal.classList.add("hidden");
+    showToast("Welcome, Admin!");
+    if (pendingOpenResourceModal) {
+      pendingOpenResourceModal = false;
+      resourceModal.classList.remove("hidden");
+    }
+    return;
+  }
 
   const userIndex = users.findIndex(
     (u) => u.userId.toLowerCase() === idInput && u.password === passInput
@@ -285,11 +254,11 @@ loginForm.addEventListener("submit", (e) => {
   }
 
   users[userIndex].lastLogin = new Date().toLocaleString();
-  localStorage.setItem("semfolio_users", JSON.stringify(users));
+  writeJSON("semfolio_users", users);
 
   currentUser = users[userIndex];
-  localStorage.setItem("semfolio_current_user", JSON.stringify(currentUser));
-  e.target.reset();
+  writeJSON("semfolio_current_user", currentUser);
+  form.reset();
   authModal.classList.add("hidden");
   syncAuthUI();
   showToast(`Welcome back, ${currentUser.name}!`);
@@ -308,7 +277,9 @@ registerForm.addEventListener("submit", (e) => {
   const course = document.getElementById("regCourse").value;
   const password = document.getElementById("regPassword").value;
 
-  const exists = users.some((u) => u.userId.toLowerCase() === userId.toLowerCase());
+  const exists =
+    users.some((u) => u.userId.toLowerCase() === userId.toLowerCase()) ||
+    (ADMIN_EMAIL && userId.toLowerCase() === ADMIN_EMAIL);
   if (exists) {
     regError.textContent = "This Email or Enrollment ID is already registered. Please sign in.";
     regError.classList.remove("hidden");
@@ -324,10 +295,10 @@ registerForm.addEventListener("submit", (e) => {
   };
 
   users.unshift(newUser);
-  localStorage.setItem("semfolio_users", JSON.stringify(users));
+  writeJSON("semfolio_users", users);
 
   currentUser = newUser;
-  localStorage.setItem("semfolio_current_user", JSON.stringify(currentUser));
+  writeJSON("semfolio_current_user", currentUser);
   e.target.reset();
   authModal.classList.add("hidden");
   syncAuthUI();
@@ -341,8 +312,10 @@ registerForm.addEventListener("submit", (e) => {
 
 // --- LOGOUT ---
 function handleLogout() {
+  const wasAdmin = isAdmin();
   currentUser = null;
   localStorage.removeItem("semfolio_current_user");
+  if (wasAdmin && auth) auth.signOut();
   closeMobileDrawer();
   syncAuthUI();
   showToast("Signed out of student portal.");
@@ -407,7 +380,7 @@ function resetAllFilters() {
 // --- RENDER RESOURCES ---
 function renderResources() {
   const query = searchInput.value.toLowerCase().trim();
-  savedCountEl.textContent = savedIds.length;
+  savedCountEl.textContent = savedIds.filter((id) => resources.some((r) => r.id === id)).length;
   statTotalResources.textContent = resources.length;
 
   const hasActiveFilters =
@@ -418,6 +391,16 @@ function renderResources() {
     query.length > 0;
 
   resetFiltersBtn.classList.toggle("hidden", !hasActiveFilters);
+  seedCloudBtn.classList.toggle(
+    "hidden",
+    !(cloudEnabled && isAdmin() && cloudState === "ready" && cloudResources.length === 0)
+  );
+
+  if (cloudState === "loading" && resources.length === 0) {
+    resultsCountEl.textContent = "Loading library…";
+    grid.innerHTML = `<div class="empty-state"><h3>Loading latest resources…</h3></div>`;
+    return;
+  }
 
   const filtered = resources.filter((item) => {
     const matchesCourse = activeCourse === "All Courses" || item.course === activeCourse;
@@ -513,27 +496,39 @@ function toggleSave(id) {
     savedIds.push(id);
     showToast("Resource bookmarked for exam prep.");
   }
-  localStorage.setItem("semfolio_saved", JSON.stringify(savedIds));
+  writeJSON("semfolio_saved", savedIds);
   renderResources();
 }
 
-// --- ADMIN: REMOVE RESOURCE / SET LINK ---
+// --- ADMIN: REMOVE RESOURCE / SET LINK (saved to the live database) ---
 let editingLinkId = null;
 const linkModal = document.getElementById("linkModal");
 const linkForm = document.getElementById("linkForm");
 const linkModalTitle = document.getElementById("linkModalTitle");
 const adminLinkInput = document.getElementById("adminLinkInput");
 
-function removeResource(id) {
+const isLocalResource = (id) => localResources.some((r) => r.id === id);
+
+async function removeResource(id) {
   if (!isAdmin()) return;
   const item = resources.find((r) => r.id === id);
   if (!item || !window.confirm(`Remove "${item.title}" from the library?`)) return;
-  resources = resources.filter((r) => r.id !== id);
-  savedIds = savedIds.filter((savedId) => savedId !== id);
-  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
-  localStorage.setItem("semfolio_saved", JSON.stringify(savedIds));
-  renderResources();
-  showToast("Resource removed.");
+  try {
+    if (isLocalResource(id)) {
+      localResources = localResources.filter((r) => r.id !== id);
+      writeJSON(LOCAL_KEY, localResources);
+      buildResources();
+    } else {
+      await db.collection("resources").doc(String(id)).delete(); // live update arrives via listener
+    }
+    savedIds = savedIds.filter((savedId) => savedId !== id);
+    writeJSON("semfolio_saved", savedIds);
+    renderResources();
+    showToast("Resource removed for everyone.");
+  } catch (err) {
+    console.error(err);
+    showToast("Could not remove. Check your connection / admin sign-in.");
+  }
 }
 
 function openLinkModal(id) {
@@ -548,17 +543,28 @@ function openLinkModal(id) {
   adminLinkInput.focus();
 }
 
-linkForm.addEventListener("submit", (e) => {
+linkForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!isAdmin() || editingLinkId === null) return;
-  const item = resources.find((r) => r.id === editingLinkId);
-  if (!item) return;
-  item.link = adminLinkInput.value.trim();
-  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
-  linkModal.classList.add("hidden");
-  editingLinkId = null;
-  renderResources();
-  showToast("Resource link saved.");
+  const id = editingLinkId;
+  const newLink = adminLinkInput.value.trim();
+  try {
+    if (isLocalResource(id)) {
+      const local = localResources.find((r) => r.id === id);
+      local.link = newLink;
+      writeJSON(LOCAL_KEY, localResources);
+      buildResources();
+    } else {
+      await db.collection("resources").doc(String(id)).update({ link: newLink });
+    }
+    linkModal.classList.add("hidden");
+    editingLinkId = null;
+    renderResources();
+    showToast("Link saved for everyone.");
+  } catch (err) {
+    console.error(err);
+    showToast("Could not save the link. Check your connection / admin sign-in.");
+  }
 });
 
 document.getElementById("closeLinkModalBtn").addEventListener("click", () => {
@@ -640,8 +646,9 @@ document.getElementById("closeModalBtn").addEventListener("click", () => {
   resourceModal.classList.add("hidden");
 });
 
-document.getElementById("resourceForm").addEventListener("submit", (e) => {
+document.getElementById("resourceForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const form = e.target;
   const newItem = {
     id: Date.now(),
     title: document.getElementById("resTitle").value.trim(),
@@ -650,12 +657,46 @@ document.getElementById("resourceForm").addEventListener("submit", (e) => {
     type: document.getElementById("resType").value,
     link: document.getElementById("resLink").value.trim()
   };
-  resources.unshift(newItem);
-  localStorage.setItem("semfolio_resources", JSON.stringify(resources));
-  e.target.reset();
+
+  if (isAdmin() && cloudEnabled) {
+    // Admin: publish to the shared live library
+    try {
+      const minOrder = Math.min(0, ...cloudResources.map((r) => Number(r.order) || 0));
+      await db.collection("resources").doc(String(newItem.id)).set({ ...newItem, order: minOrder - 1 });
+      form.reset();
+      resourceModal.classList.add("hidden");
+      showToast("Resource published for everyone!");
+    } catch (err) {
+      console.error(err);
+      showToast("Could not publish. Check your connection / admin sign-in.");
+    }
+    return;
+  }
+
+  // Student: saved only in their own browser
+  localResources.unshift(newItem);
+  writeJSON(LOCAL_KEY, localResources);
+  buildResources();
+  form.reset();
   resourceModal.classList.add("hidden");
   renderResources();
-  showToast("Resource added to library!");
+  showToast("Resource added to your library (visible only to you).");
+});
+
+// --- ADMIN: upload the starter cards from data.js into the empty live database (one time) ---
+seedCloudBtn.addEventListener("click", async () => {
+  if (!isAdmin() || !cloudEnabled) return;
+  try {
+    const batch = db.batch();
+    CODE_RESOURCES.forEach((r, i) => {
+      batch.set(db.collection("resources").doc(String(r.id)), { ...r, order: i });
+    });
+    await batch.commit();
+    showToast("Starter cards uploaded to the live library.");
+  } catch (err) {
+    console.error(err);
+    showToast("Upload failed. Check your Firestore rules and admin sign-in.");
+  }
 });
 
 // --- MODAL BACKDROP & ESCAPE CLOSE ---
@@ -682,3 +723,34 @@ document.getElementById("footerYear").textContent = new Date().getFullYear();
 syncAuthUI();
 syncCourseSelectionUI();
 renderResources();
+
+if (cloudEnabled) {
+  // Live library: every change the admin makes appears here instantly for all visitors.
+  db.collection("resources").onSnapshot(
+    (snap) => {
+      cloudResources = snap.docs
+        .map((d) => d.data())
+        .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+      cloudState = "ready";
+      buildResources();
+      renderResources();
+    },
+    (err) => {
+      console.error("Live library error:", err);
+      cloudState = "error";
+      buildResources();
+      renderResources();
+      showToast("Live library unavailable — showing the saved copy.");
+    }
+  );
+
+  // Admin session (real Firebase sign-in)
+  auth.onAuthStateChanged((user) => {
+    if (user && user.email && user.email.toLowerCase() === ADMIN_EMAIL) {
+      currentUser = { name: "Admin", userId: user.email, course: "Administrator", role: "admin" };
+    } else if (currentUser && currentUser.role === "admin") {
+      currentUser = null;
+    }
+    syncAuthUI();
+  });
+}
